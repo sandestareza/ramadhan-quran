@@ -119,6 +119,7 @@ function RamadhanTrackerContent() {
           {days.map((day) => {
             const isSelected = day.date === selectedDate;
             const progress = getDailyProgress(day.date);
+            const isOddLastTen = day.day >= 21 && day.day % 2 === 1;
             
             return (
               <button
@@ -126,12 +127,19 @@ function RamadhanTrackerContent() {
                 data-date={day.date}
                 onClick={() => setSelectedDate(day.date)}
                 className={cn(
-                  "flex flex-col items-center justify-center min-w-14 h-20 rounded-2xl transition-all snap-center border-2",
+                  "relative flex flex-col items-center justify-center min-w-14 h-20 rounded-2xl transition-all snap-center border-2",
                   isSelected
                     ? "bg-teal-500 border-teal-600 text-white shadow-lg scale-105"
-                    : "bg-white dark:bg-gray-800 border-transparent text-gray-500 dark:text-gray-400"
+                    : isOddLastTen
+                      ? "bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300"
+                      : "bg-white dark:bg-gray-800 border-transparent text-gray-500 dark:text-gray-400"
                 )}
               >
+                {isOddLastTen && (
+                  <span className="absolute -top-2 -right-1 text-xs" title="Malam Ganjil 10 Malam Terakhir">
+                    ⭐
+                  </span>
+                )}
                 <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">{day.dayName}</span>
                 <span className={cn("text-xl font-bold my-1", isSelected ? "text-white" : "text-gray-900 dark:text-gray-100")}>{day.dateNum}</span>
                 

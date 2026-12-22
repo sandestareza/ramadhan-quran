@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Settings, Calendar, RotateCcw } from 'lucide-react';
+import { X, Settings, Calendar, RotateCcw, Download, Upload } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { useRamadhanTracker } from '@/hooks/useRamadhanTracker';
@@ -18,14 +18,47 @@ interface RamadhanSettingsModalProps {
 }
 
 export function RamadhanSettingsModal({ isOpen, onClose }: RamadhanSettingsModalProps) {
-  const { ramadhanStartDate, setRamadhanStartDate, resetRamadhanStartDate } = useRamadhanTracker();
+  const { ramadhanStartDate, setRamadhanStartDate, resetRamadhanStartDate, exportData, importData } = useRamadhanTracker();
   const [localStartDate, setLocalStartDate] = useState(ramadhanStartDate);
+  const [backupMessage, setBackupMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setLocalStartDate(ramadhanStartDate);
+      setBackupMessage(null);
     }
   }, [isOpen, ramadhanStartDate]);
+
+  const handleExport = () => {
+    try {
+      const json = exportData();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ramadhan-tracker-${RAMADHAN_YEAR}-backup.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBackupMessage({ ok: true, text: 'File backup JSON berhasil diunduh.' });
+    } catch {
+      setBackupMessage({ ok: false, text: 'Gagal mengekspor data backup.' });
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = importData(text);
+      setBackupMessage({ ok: result.ok, text: result.message });
+    } catch {
+      setBackupMessage({ ok: false, text: 'Gagal membaca file backup.' });
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const isValid = isValidDateString(localStartDate);
   const isCustom = localStartDate !== DEFAULT_RAMADHAN_START_DATE;
@@ -118,6 +151,43 @@ export function RamadhanSettingsModal({ isOpen, onClose }: RamadhanSettingsModal
               >
                 Simpan Pengaturan
               </button>
+
+              {/* Backup & Restore JSON */}
+              <div className="pt-4 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
+                <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  Backup &amp; Pulihkan Data {RAMADHAN_YEAR}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    className="py-2.5 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="py-2.5 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import JSON
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleImportFile}
+                    className="hidden"
+                  />
+                </div>
+                {backupMessage && (
+                  <p className={`text-xs ${backupMessage.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                    {backupMessage.text}
+                  </p>
+                )}
+              </div>
             </div>
           </motion.div>
         </>

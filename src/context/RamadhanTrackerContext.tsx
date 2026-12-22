@@ -9,7 +9,7 @@ import {
 
 export interface DailyIbadah {
   date: string; // YYYY-MM-DD
-  fasting: 'yes' | 'no' | 'uzhur';
+  fasting: 'pending' | 'yes' | 'no' | 'uzhur';
   prayers: {
     subuh: boolean;
     dzuhur: boolean;
@@ -26,6 +26,8 @@ export interface DailyIbadah {
   };
   quran: number; // Halaman hari ini
   sadaqah: boolean;
+  sahur?: boolean;
+  dzikirPagiPetang?: boolean;
   notes: string;
 }
 
@@ -37,7 +39,7 @@ interface RamadhanState {
 
 const DEFAULT_IBADAH: DailyIbadah = {
   date: '',
-  fasting: 'yes',
+  fasting: 'pending',
   prayers: {
     subuh: false,
     dzuhur: false,
@@ -68,9 +70,17 @@ interface RamadhanTrackerContextType {
   updateDailyLog: (date: string, data: Partial<DailyIbadah>) => void;
   setTargetKhatam: (target: number) => void;
   setStartPage: (page: number) => void;
-  getSummary: () => { totalFasting: number; totalQuranPages: number; totalTarawih: number };
+  getSummary: () => {
+    totalFasting: number;
+    totalQuranPages: number;
+    totalTarawih: number;
+    totalQadha: number;
+    totalSadaqah: number;
+  };
   getDailyProgress: (date: string) => number;
   calculateDailyTarget: (remainingDays: number, currentTotalRead: number) => number;
+  exportData: () => string;
+  importData: (jsonStr: string) => { ok: boolean; message: string };
   targetKhatam: number;
   startPage: number;
   ramadhanStartDate: string;
@@ -151,23 +161,27 @@ export function RamadhanTrackerProvider({ children }: { children: ReactNode }) {
       totalFasting: logs.filter(l => l.fasting === 'yes').length,
       totalQuranPages: logs.reduce((acc, curr) => acc + curr.quran, 0),
       totalTarawih: logs.filter(l => l.sunnah.tarawih).length,
+      totalQadha: logs.filter(l => l.fasting === 'no' || l.fasting === 'uzhur').length,
+      totalSadaqah: logs.filter(l => l.sadaqah).length,
     };
   }, [state.logs]);
 
   const getDailyProgress = useCallback((date: string) => {
     const log = state.logs[date] || DEFAULT_IBADAH;
+    const isUzhur = log.fasting === 'uzhur';
     let total = 0;
     let completed = 0;
 
-    // Fasting (1 point)
-    total++;
-    if (log.fasting === 'yes') completed++;
-
-    // Prayers (5 points)
-    Object.values(log.prayers).forEach(p => {
+    // Fasting & obligatory prayers excluded from denominator during uzhur
+    if (!isUzhur) {
       total++;
-      if (p) completed++;
-    });
+      if (log.fasting === 'yes') completed++;
+
+      Object.values(log.prayers).forEach(p => {
+        total++;
+        if (p) completed++;
+      });
+    }
 
     // Sunnah (5 points)
     Object.values(log.sunnah).forEach(s => {
@@ -183,8 +197,47 @@ export function RamadhanTrackerProvider({ children }: { children: ReactNode }) {
     total++;
     if (log.sadaqah) completed++;
 
-    return Math.round((completed / total) * 100);
+    // Extra amalan (only count when enabled or always count cleanly)
+    if (log.sahur) { total++; completed++; }
+    if (log.dzikirPagiPetang) { total++; completed++; }
+
+    return total === 0 ? 0 : Math.round((completed / total) * 100);
   }, [state.logs]);
+
+  const exportData = useCallback(() => {
+    return JSON.stringify(
+      {
+        version: 1,
+        ramadhanStartDate,
+        state,
+        exportedAt: new Date().toISOString(),
+      },
+      null,
+      2
+    );
+  }, [ramadhanStartDate, state]);
+
+  const importData = useCallback((jsonStr: string) => {
+    try {
+      const parsed = JSON.parse(jsonStr);
+      const nextState = parsed?.state ?? parsed;
+      if (!nextState || typeof nextState !== 'object' || typeof nextState.logs !== 'object') {
+        return { ok: false, message: 'Format file backup tidak valid.' };
+      }
+      setState({
+        logs: nextState.logs,
+        targetKhatam: Number(nextState.targetKhatam) || 1,
+        startPage: Number(nextState.startPage) || 0,
+      });
+      if (parsed?.ramadhanStartDate && isValidDateString(parsed.ramadhanStartDate)) {
+        setRamadhanStartDateState(parsed.ramadhanStartDate);
+        saveRamadhanStartDate(parsed.ramadhanStartDate);
+      }
+      return { ok: true, message: 'Backup berhasil dipulihkan!' };
+    } catch {
+      return { ok: false, message: 'File JSON rusak atau tidak bisa dibaca.' };
+    }
+  }, []);
 
   return (
     <RamadhanTrackerContext.Provider value={{
@@ -195,6 +248,8 @@ export function RamadhanTrackerProvider({ children }: { children: ReactNode }) {
       getSummary,
       getDailyProgress,
       calculateDailyTarget,
+      exportData,
+      importData,
       targetKhatam: state.targetKhatam,
       startPage: state.startPage,
       ramadhanStartDate,

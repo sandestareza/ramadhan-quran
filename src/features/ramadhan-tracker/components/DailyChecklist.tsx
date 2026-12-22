@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Check, X, Circle, Moon, Sun, BookOpen, Heart, MessageSquare, Sunrise } from 'lucide-react';
+import { Check, X, Circle, Moon, Sun, BookOpen, MessageSquare, Sunrise } from 'lucide-react';
 import { DailyIbadah } from '@/hooks/useRamadhanTracker';
 import { cn } from '@/lib/utils';
 import { useRamadhanTracker } from '@/hooks/useRamadhanTracker';
@@ -46,8 +46,35 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
     setData(prev => prev ? { ...prev, sunnah: { ...prev.sunnah, [key]: !prev.sunnah[key] } } : null);
   };
 
+  const dayNumber = dayIndex + 1;
+  const isLastTenNights = dayNumber >= 21 && dayNumber <= 30;
+  const isOddNight = isLastTenNights && dayNumber % 2 === 1;
+
   return (
     <div className="space-y-6">
+      {/* 10 Malam Terakhir Banner */}
+      {isLastTenNights && (
+        <div className={cn(
+          'rounded-2xl p-4 border flex items-start gap-3',
+          isOddNight
+            ? 'bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-950/40 dark:to-yellow-950/30 border-amber-300 dark:border-amber-700/60'
+            : 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/60'
+        )}>
+          <span className="text-2xl shrink-0">{isOddNight ? '🌟' : '🌙'}</span>
+          <div>
+            <p className={cn(
+              'text-sm font-bold',
+              isOddNight ? 'text-amber-800 dark:text-amber-300' : 'text-indigo-800 dark:text-indigo-300'
+            )}>
+              {isOddNight ? `Malam Ganjil ke-${dayNumber} — Peluang Lailatul Qadar!` : `10 Malam Terakhir (Hari ke-${dayNumber})`}
+            </p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 leading-relaxed">
+              Perbanyak doa: <em>Allāhumma innaka &lsquo;afuwwun tuhibbul &lsquo;afwa fa&rsquo;fu &lsquo;annī</em>.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Status Puasa */}
       <div className="bg-white dark:bg-gray-900 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
@@ -137,6 +164,57 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
               </div>
             </button>
           ))}
+          {[
+            {
+              key: 'sahur',
+              label: 'Sahur',
+              value: Boolean(data.sahur),
+              toggle: () => {
+                const next = !data.sahur;
+                updateDailyLog(date, { sahur: next });
+                setData({ ...data, sahur: next });
+              },
+            },
+            {
+              key: 'dzikir',
+              label: 'Dzikir',
+              value: Boolean(data.dzikirPagiPetang),
+              toggle: () => {
+                const next = !data.dzikirPagiPetang;
+                updateDailyLog(date, { dzikirPagiPetang: next });
+                setData({ ...data, dzikirPagiPetang: next });
+              },
+            },
+            {
+              key: 'sadaqah',
+              label: 'Sedekah',
+              value: data.sadaqah,
+              toggle: () => {
+                const next = !data.sadaqah;
+                updateDailyLog(date, { sadaqah: next });
+                setData({ ...data, sadaqah: next });
+              },
+            },
+          ].map((extra) => (
+            <button
+              key={extra.key}
+              onClick={extra.toggle}
+              className={cn(
+                "flex items-center justify-between p-3 rounded-xl border transition-all text-left",
+                extra.value
+                  ? "bg-orange-50 border-orange-200 text-orange-800 dark:bg-orange-900/20 dark:border-orange-800 dark:text-orange-400"
+                  : "bg-gray-50 border-transparent text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+              )}
+            >
+              <span className="text-sm font-medium">{extra.label}</span>
+              <div className={cn(
+                "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors",
+                extra.value ? "border-orange-500 bg-orange-500 text-white" : "border-gray-300"
+              )}>
+                {extra.value && <Check className="w-3 h-3" />}
+              </div>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -167,7 +245,18 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
             -
           </button>
           <div className="flex-1 text-center">
-            <span className="text-3xl font-bold text-gray-900 dark:text-gray-100">{data.quran}</span>
+            <input
+              type="number"
+              min={0}
+              value={data.quran}
+              onChange={(e) => {
+                const newVal = Math.max(0, Number(e.target.value) || 0);
+                updateDailyLog(date, { quran: newVal });
+                setData({ ...data, quran: newVal });
+              }}
+              aria-label="Jumlah halaman tilawah"
+              className="w-24 text-center text-3xl font-bold text-gray-900 dark:text-gray-100 bg-transparent border-b-2 border-transparent focus:border-blue-500 focus:outline-none"
+            />
             <span className="text-sm text-gray-500 block">Halaman</span>
           </div>
           <button
@@ -179,6 +268,28 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
           >
             +
           </button>
+        </div>
+
+        {/* Quick Add Tilawah */}
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          {[
+            { label: '+5 hal', add: 5 },
+            { label: '+10 hal', add: 10 },
+            { label: '+20 (1 Juz)', add: 20 },
+          ].map((btn) => (
+            <button
+              key={btn.add}
+              type="button"
+              onClick={() => {
+                const newVal = data.quran + btn.add;
+                updateDailyLog(date, { quran: newVal });
+                setData({ ...data, quran: newVal });
+              }}
+              className="py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-xs font-semibold transition-colors"
+            >
+              {btn.label}
+            </button>
+          ))}
         </div>
         
         {/* Progress Indicator */}
@@ -198,27 +309,15 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
         </div>
       </div>
 
-       {/* Sedekah & Catatan */}
-       <div className="grid grid-cols-1 gap-4">
-        <button
-          onClick={() => {
-             updateDailyLog(date, { sadaqah: !data.sadaqah });
-             setData({ ...data, sadaqah: !data.sadaqah });
-          }}
-          className={cn(
-            "flex items-center justify-between p-4 rounded-2xl border transition-all text-left",
-            data.sadaqah
-              ? "bg-green-50 border-green-200 text-green-800 dark:bg-green-900/20 dark:border-green-800 dark:text-green-400"
-              : "bg-white dark:bg-gray-900 border-gray-100 dark:border-gray-800 text-gray-500"
-          )}
-        >
-          <div className="flex items-center gap-3">
-             <Heart className={cn("w-5 h-5", data.sadaqah ? "fill-green-500 text-green-500" : "text-gray-400")} />
-             <span className="font-medium">Sedekah Hari Ini</span>
-          </div>
-           {data.sadaqah && <Check className="w-5 h-5 text-green-600" />}
-        </button>
+       {/* Mode Uzhur hint */}
+       {data.fasting === 'uzhur' && (
+         <div className="bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/60 rounded-2xl p-3 text-xs text-orange-800 dark:text-orange-300">
+           Mode uzhur aktif: puasa &amp; sholat wajib tidak menurunkan persentase progres hari ini. Tetap semangat jaga tilawah, dzikir &amp; sedekah!
+         </div>
+       )}
 
+       {/* Catatan */}
+       <div className="grid grid-cols-1 gap-4">
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-4 border border-gray-100 dark:border-gray-800">
              <div className="flex items-center gap-2 mb-2 text-gray-500">
                 <MessageSquare className="w-4 h-4" />
