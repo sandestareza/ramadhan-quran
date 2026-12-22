@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Check, X, Circle, Moon, Sun, Sunrise, Sunset, BookOpen, Heart, MessageSquare } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Check, X, Circle, Moon, Sun, BookOpen, Heart, MessageSquare, Sunrise } from 'lucide-react';
 import { DailyIbadah } from '@/hooks/useRamadhanTracker';
 import { cn } from '@/lib/utils';
 import { useRamadhanTracker } from '@/hooks/useRamadhanTracker';
+import { RAMADHAN_DURATION_DAYS } from '@/lib/ramadhan';
 
 interface DailyChecklistProps {
   date: string;
@@ -11,51 +11,26 @@ interface DailyChecklistProps {
 }
 
 export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
-  const { getDailyLog, updateDailyLog, calculateDailyTarget, startPage, targetKhatam } = useRamadhanTracker();
+  const { getDailyLog, updateDailyLog, calculateDailyTarget, logs } = useRamadhanTracker();
   const [data, setData] = useState<DailyIbadah | null>(null);
 
   useEffect(() => {
     setData(getDailyLog(date));
   }, [date, getDailyLog]);
 
+  // Dynamic catch-up target: based on pages read strictly before the selected day
+  const pagesReadBeforeToday = useMemo(() => {
+    return Object.entries(logs).reduce((acc, [logDate, log]) => {
+      return logDate < date ? acc + log.quran : acc;
+    }, 0);
+  }, [logs, date]);
+
   if (!data) return null;
 
-  // Calculate stats for target
-  const remainingDays = 30 - dayIndex; // Basic assumption
-  // We need total pages read SO FAR to calculate remaining accurately for dynamic adjustment
-  // But for simple planner:
-  // Target for THIS specific day based on plan
-  
-  // Let's use a simpler approach for the UI first:
-  // Show target accumulative or just daily flat target?
-  // User wants "Khatam Planner", so dynamic is better.
-  
-  // We need current total read from all days to be accurate, but that might be expensive to calc every render if logs are big.
-  // For now let's just show the calculated daily target based on logic in hook.
-  
-  // Note: calculateDailyTarget in hook expects (remainingDays, currentTotalRead).
-  // We don't have currentTotalRead easily here without iterating all logs.
-  // Let's iterate logs in hook or here?
-  // Hook has getSummary which does reduce. Let's use that.
-  
-  // Wait, getSummary returns total pages read.
-  // BUT `calculateDailyTarget` needs total read UP TO TODAY for precise catchup? 
-  // Or just total read in general?
-  
-  // Let's stick to the hook's intended logic.
-  // I need to use `useRamadhanTracker` to get total pages read.
-  
-  // Actually, I can just call getSummary() inside the component since it is available from hook.
-  // BUT getSummary returns a simple object.
-  
-  // Let's refactor slightly to get totalPagesRead here.
-  // Actually I can't call getSummary inside render easily if it's not state, but it is a function.
-  // Let's just assume we want to show a static "Target: X pages/day" or simple calculation.
-  
-  // Let's recalculate simply here for visual:
-  const TOTAL_PAGES = 604;
-  const totalTarget = (TOTAL_PAGES * targetKhatam) - startPage;
-  const dailyTargetAvg = Math.ceil(totalTarget / 30);
+  const remainingDays = Math.max(1, RAMADHAN_DURATION_DAYS - Math.max(0, dayIndex));
+  const dailyTarget = calculateDailyTarget(remainingDays, pagesReadBeforeToday);
+  const quranProgressPct = dailyTarget <= 0 ? 100 : Math.round((data.quran / dailyTarget) * 100);
+  const isTargetMet = data.quran >= dailyTarget;
 
   const handleTogglePrayer = (key: keyof DailyIbadah['prayers']) => {
     updateDailyLog(date, {
@@ -174,7 +149,9 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
           </h3>
           <div className="text-right">
              <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wide">Target Hari Ini</span>
-             <p className="text-sm font-bold text-gray-700 dark:text-gray-300">{dailyTargetAvg} Halaman</p>
+             <p className="text-sm font-bold text-gray-700 dark:text-gray-300">
+               {dailyTarget <= 0 ? 'Target Tercapai!' : `${dailyTarget} Halaman`}
+             </p>
           </div>
         </div>
         
@@ -208,14 +185,14 @@ export function DailyChecklist({ date, dayIndex }: DailyChecklistProps) {
         <div className="mt-4 pt-4 border-t border-gray-50 dark:border-gray-800">
            <div className="flex justify-between text-xs mb-1">
              <span className="text-gray-500">Pencapaian</span>
-             <span className={cn("font-bold", data.quran >= dailyTargetAvg ? "text-green-500" : "text-gray-600")}>
-               {Math.round((data.quran / dailyTargetAvg) * 100)}%
+             <span className={cn("font-bold", isTargetMet ? "text-green-500" : "text-gray-600")}>
+               {quranProgressPct}%
              </span>
            </div>
            <div className="h-2 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
              <div 
-               className={cn("h-full rounded-full transition-all", data.quran >= dailyTargetAvg ? "bg-green-500" : "bg-blue-500")}
-               style={{ width: `${Math.min(100, (data.quran / dailyTargetAvg) * 100)}%` }}
+               className={cn("h-full rounded-full transition-all", isTargetMet ? "bg-green-500" : "bg-blue-500")}
+               style={{ width: `${Math.min(100, quranProgressPct)}%` }}
              />
            </div>
         </div>
