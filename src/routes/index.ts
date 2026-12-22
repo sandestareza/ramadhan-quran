@@ -13,6 +13,8 @@ import { hafalanRoute } from './hafalan';
 import { hafalanSessionRoute } from './hafalan.$surahId';
 import { dzikirRoute } from './dzikir';
 import { ramadhanTrackerRoute } from './ramadhan-tracker';
+import { zakatRoute } from './zakat';
+import { cariAyatRoute } from './cari-ayat';
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -32,6 +34,8 @@ const routeTree = rootRoute.addChildren([
   bookmarkRoute,
   settingsRoute,
   ramadhanTrackerRoute,
+  zakatRoute,
+  cariAyatRoute,
 ]);
 
 export const router = createRouter({ routeTree });

@@ -1,14 +1,69 @@
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Moon, Sun, Eye, Music, Info, ExternalLink, Bell, BellOff, TypeOutline } from 'lucide-react';
+import { Moon, Sun, Eye, Music, Info, ExternalLink, Bell, BellOff, TypeOutline, Download, Trash2, CheckCircle2, Loader2 } from 'lucide-react';
 import { useSettings } from '@/hooks/useSettings';
 import { usePrayerNotification } from '@/hooks/usePrayerNotification';
 import { cn } from '@/lib/utils';
 import type { DisplayMode, QariKey, ArabicFont } from '@/types';
 import { DISPLAY_MODE_LABELS, QARI_NAMES, ARABIC_FONT_LABELS } from '@/types';
+import { quranApi } from '@/services/api';
+import {
+  JUZ_30_COUNT,
+  JUZ_30_RANGE,
+  clearOfflineSurahs,
+  listOfflineSurahNumbers,
+  saveSurahOffline,
+} from '@/lib/offline-quran';
 
 export function SettingsPage() {
   const { settings, toggleDarkMode, setDisplayMode, setSelectedQari, setArabicFont } = useSettings();
   const notif = usePrayerNotification();
+
+  // Offline Juz 30 state
+  const [offlineCount, setOfflineCount] = useState(0);
+  const [downloadingOffline, setDownloadingOffline] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    listOfflineSurahNumbers().then((nums) => {
+      const juz30Saved = nums.filter((n) => n >= JUZ_30_RANGE.start && n <= JUZ_30_RANGE.end).length;
+      setOfflineCount(juz30Saved);
+    });
+  }, []);
+
+  const handleDownloadJuz30 = async () => {
+    if (downloadingOffline) return;
+    setDownloadingOffline(true);
+    setDownloadProgress(0);
+    setOfflineMessage(null);
+    let saved = 0;
+    try {
+      for (let nomor = JUZ_30_RANGE.start; nomor <= JUZ_30_RANGE.end; nomor++) {
+        const detail = await quranApi.getSurahDetail(nomor);
+        await saveSurahOffline(detail);
+        saved++;
+        setDownloadProgress(Math.round((saved / JUZ_30_COUNT) * 100));
+        setOfflineCount(saved);
+      }
+      setOfflineMessage('Juz 30 tersimpan! Bisa dibaca & dimainkan di game tanpa internet.');
+    } catch {
+      setOfflineMessage(`Sebagian tersimpan (${saved}/${JUZ_30_COUNT}). Periksa koneksi lalu coba lagi.`);
+    } finally {
+      setDownloadingOffline(false);
+    }
+  };
+
+  const handleClearOffline = async () => {
+    try {
+      await clearOfflineSurahs();
+      setOfflineCount(0);
+      setDownloadProgress(0);
+      setOfflineMessage('Cache offline dibersihkan.');
+    } catch {
+      setOfflineMessage('Gagal menghapus cache offline.');
+    }
+  };
   
   const displayModes: DisplayMode[] = ['arabic', 'arabic-latin', 'arabic-translation', 'full'];
   const qariKeys: QariKey[] = ['01', '02', '03', '04', '05', '06'];
@@ -251,6 +306,84 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
+        </motion.div>
+
+        {/* Mode Offline Juz 30 */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-4"
+        >
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                'w-10 h-10 rounded-xl flex items-center justify-center',
+                offlineCount >= JUZ_30_COUNT
+                  ? 'bg-emerald-50 dark:bg-emerald-950/30'
+                  : 'bg-cyan-50 dark:bg-cyan-950/30'
+              )}>
+                {offlineCount >= JUZ_30_COUNT ? (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Download className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+                )}
+              </div>
+              <div>
+                <p className="font-semibold text-gray-900 dark:text-gray-100 text-sm">Mode Offline Juz 30</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {offlineCount}/{JUZ_30_COUNT} surah tersimpan di perangkat
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {downloadingOffline && (
+            <div className="mb-3">
+              <div className="h-2 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-cyan-500 rounded-full transition-all duration-200"
+                  style={{ width: `${downloadProgress}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-gray-500 mt-1 text-right">{downloadProgress}%</p>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadJuz30}
+              disabled={downloadingOffline}
+              className="flex-1 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              {downloadingOffline ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Mengunduh...
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  {offlineCount >= JUZ_30_COUNT ? 'Perbarui Juz 30' : 'Unduh Juz 30 Offline'}
+                </>
+              )}
+            </button>
+            {offlineCount > 0 && !downloadingOffline && (
+              <button
+                type="button"
+                onClick={handleClearOffline}
+                aria-label="Hapus cache offline"
+                className="p-2.5 rounded-xl bg-gray-100 hover:bg-red-50 dark:bg-gray-800 dark:hover:bg-red-950/30 text-gray-500 hover:text-red-600 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {offlineMessage && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2.5">{offlineMessage}</p>
+          )}
         </motion.div>
 
         {/* About */}

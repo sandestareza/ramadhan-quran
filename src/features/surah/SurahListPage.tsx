@@ -33,13 +33,22 @@ export function SurahListPage() {
     <div className="pb-safe">
       {/* Header */}
       <div className="sticky top-0 z-30 bg-stone-50/80 dark:bg-gray-950/80 backdrop-blur-xl px-5 pt-6 pb-3">
-        <motion.h1
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-4"
-        >
-          Surah
-        </motion.h1>
+        <div className="flex items-center justify-between mb-4">
+          <motion.h1
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-2xl font-bold text-gray-900 dark:text-gray-100"
+          >
+            Surah
+          </motion.h1>
+          <button
+            onClick={() => navigate({ to: '/cari-ayat' })}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-50 dark:bg-primary-950/50 text-primary-700 dark:text-primary-300 text-xs font-semibold hover:bg-primary-100 dark:hover:bg-primary-900/50 transition-colors"
+          >
+            <Search className="w-3.5 h-3.5" />
+            Cari Ayat
+          </button>
+        </div>
 
         {/* Search */}
         <motion.div

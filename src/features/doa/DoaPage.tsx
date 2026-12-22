@@ -1,8 +1,10 @@
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, ChevronDown, ChevronUp, Tag, BookOpen, Filter } from 'lucide-react';
+import { Search, ChevronDown, ChevronUp, Tag, BookOpen, Filter, Moon } from 'lucide-react';
 import { useDoaList } from '@/hooks/useQuran';
 import { SurahCardSkeleton } from '@/components/Skeleton';
+import { RAMADHAN_DOA_LIST } from '@/data/ramadhan-doa';
+import { cn } from '@/lib/utils';
 
 const container = {
   hidden: { opacity: 0 },
@@ -19,9 +21,10 @@ const item = {
 
 export function DoaPage() {
   const { data: doaList, isLoading, error } = useDoaList();
+  const [activeTab, setActiveTab] = useState<'harian' | 'ramadhan'>('harian');
   const [search, setSearch] = useState('');
   const [selectedGrup, setSelectedGrup] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | string | null>(null);
 
   // Get unique groups
   const groups = useMemo(() => {
@@ -61,12 +64,48 @@ export function DoaPage() {
           <div>
             <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Kumpulan Doa</h1>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              {doaList ? `${doaList.length} doa` : 'Memuat...'}
+              {activeTab === 'ramadhan'
+                ? `${RAMADHAN_DOA_LIST.length} niat & doa Ramadhan (offline)`
+                : doaList
+                  ? `${doaList.length} doa`
+                  : 'Memuat...'}
             </p>
           </div>
         </div>
 
-        {/* Search */}
+        {/* Segmented tabs */}
+        <div className="grid grid-cols-2 gap-1.5 bg-gray-100 dark:bg-gray-900 p-1 rounded-xl mb-3">
+          <button
+            type="button"
+            onClick={() => { setActiveTab('harian'); setExpandedId(null); }}
+            className={cn(
+              'py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all',
+              activeTab === 'harian'
+                ? 'bg-white dark:bg-gray-800 text-primary-700 dark:text-primary-300 shadow-xs'
+                : 'text-gray-500 dark:text-gray-400'
+            )}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Doa Harian
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTab('ramadhan'); setExpandedId(null); }}
+            className={cn(
+              'py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all',
+              activeTab === 'ramadhan'
+                ? 'bg-white dark:bg-gray-800 text-teal-700 dark:text-teal-300 shadow-xs'
+                : 'text-gray-500 dark:text-gray-400'
+            )}
+          >
+            <Moon className="w-3.5 h-3.5" />
+            Khusus Ramadhan
+          </button>
+        </div>
+
+        {activeTab === 'harian' && (
+          <>
+            {/* Search */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -93,11 +132,86 @@ export function DoaPage() {
           </select>
           <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
         </div>
+          </>
+        )}
       </div>
 
       {/* Content */}
       <div className="px-5 mt-4 space-y-3">
-        {isLoading ? (
+        {activeTab === 'ramadhan' ? (
+          <div className="space-y-3">
+            {RAMADHAN_DOA_LIST.map((doa, idx) => (
+              <div
+                key={doa.id}
+                className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 overflow-hidden"
+              >
+                <button
+                  onClick={() => setExpandedId(expandedId === doa.id ? null : doa.id)}
+                  className="w-full p-4 text-left"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/50 flex items-center justify-center text-xs font-bold text-teal-700 dark:text-teal-400 shrink-0 mt-0.5">
+                      {idx + 1}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-900 dark:text-gray-100 text-sm leading-tight">
+                        {doa.nama}
+                      </p>
+                      <p className="text-xs text-teal-600 dark:text-teal-400 mt-1">{doa.kategori}</p>
+                    </div>
+                    <div className="shrink-0 text-gray-400">
+                      {expandedId === doa.id ? (
+                        <ChevronUp className="w-5 h-5" />
+                      ) : (
+                        <ChevronDown className="w-5 h-5" />
+                      )}
+                    </div>
+                  </div>
+                </button>
+
+                <AnimatePresence>
+                  {expandedId === doa.id && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-4 pb-4 space-y-4">
+                        <div className="border-t border-gray-100 dark:border-gray-800 pt-4" />
+                        <div>
+                          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Arab</p>
+                          <p className="arabic-text text-xl leading-[2.5] text-right text-gray-900 dark:text-gray-100" dir="rtl">
+                            {doa.ar}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Latin</p>
+                          <p className="text-sm text-gray-700 dark:text-gray-300 italic leading-relaxed">
+                            {doa.tr}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Artinya</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                            {doa.idn}
+                          </p>
+                        </div>
+                        {doa.keterangan && (
+                          <div>
+                            <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Keterangan</p>
+                            <p className="text-xs text-gray-500 leading-relaxed">{doa.keterangan}</p>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            ))}
+          </div>
+        ) : isLoading ? (
           Array.from({ length: 6 }).map((_, i) => <SurahCardSkeleton key={i} />)
         ) : error ? (
           <div className="text-center py-12">

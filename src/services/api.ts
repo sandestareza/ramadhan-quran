@@ -1,5 +1,22 @@
 import axios from 'axios';
 import type { ApiResponse, Surah, SurahDetail, TafsirData, Doa, DoaApiResponse, JadwalSholatResponse, JuzDetail, JuzApiResponse } from '@/types';
+import { getSurahOffline } from '@/lib/offline-quran';
+
+export interface AyatSearchMatch {
+  number: number;
+  text: string;
+  numberInSurah: number;
+  surah: {
+    number: number;
+    name: string;
+    englishName: string;
+  };
+}
+
+export interface AyatSearchResponse {
+  count: number;
+  matches: AyatSearchMatch[];
+}
 
 const api = axios.create({
   baseURL: 'https://equran.id/api/v2',
@@ -25,10 +42,29 @@ export const quranApi = {
     return data.data;
   },
 
-  // Get surah detail with ayat
+  // Get surah detail with ayat (fallback to IndexedDB offline cache when network fails)
   getSurahDetail: async (nomor: number): Promise<SurahDetail> => {
-    const { data } = await api.get<ApiResponse<SurahDetail>>(`/surat/${nomor}`);
-    return data.data;
+    try {
+      const { data } = await api.get<ApiResponse<SurahDetail>>(`/surat/${nomor}`);
+      return data.data;
+    } catch (error) {
+      const cached = await getSurahOffline(nomor);
+      if (cached) return cached;
+      throw error;
+    }
+  },
+
+  // Search ayat translation across all 114 surahs via alquran.cloud
+  searchAyat: async (query: string): Promise<AyatSearchResponse> => {
+    const encoded = encodeURIComponent(query.trim());
+    const { data } = await axios.get<{
+      code: number;
+      status: string;
+      data: AyatSearchResponse;
+    }>(`https://api.alquran.cloud/v1/search/${encoded}/all/id.indonesian`, {
+      timeout: 15000,
+    });
+    return data.data ?? { count: 0, matches: [] };
   },
 
   // Get tafsir for a surah

@@ -13,6 +13,8 @@ import {
   Sunset,
   Moon,
   CloudSun,
+  Calculator,
+  Search,
 } from "lucide-react";
 import {
   useSurahList,
@@ -20,7 +22,6 @@ import {
   useSholatLocation,
 } from "@/hooks/useQuran";
 import { SurahCardSkeleton } from "@/components/Skeleton";
-import { ReadingActivityCard } from "@/components/ReadingActivityCard";
 import { RecentHistoryCard } from "@/components/RecentHistoryCard";
 import { useMemo, useState, useEffect } from "react";
 import type { JadwalSholat } from "@/types";
@@ -277,6 +278,22 @@ export function HomePage() {
                 color="teal"
                 onClick={() => navigate({ to: "/dzikir" })}
                 delay={0.45}
+              />
+              <MenuCard 
+                title="Zakat" 
+                subtitle="Fitrah & Mal" 
+                icon={<Calculator className="w-5 h-5" />} 
+                color="teal"
+                onClick={() => navigate({ to: "/zakat" })}
+                delay={0.47}
+              />
+              <MenuCard 
+                title="Cari Ayat" 
+                subtitle="114 Surah" 
+                icon={<Search className="w-5 h-5" />} 
+                color="blue"
+                onClick={() => navigate({ to: "/cari-ayat" })}
+                delay={0.49}
               />
             </div>
           </div>
