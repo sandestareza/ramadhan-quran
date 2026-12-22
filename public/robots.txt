@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ramadhan-quran.vercel.app/sitemap.xml

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Moon, Sun, Eye, Music, Info, ExternalLink, Bell, BellOff, TypeOutline, Download, Trash2, CheckCircle2, Loader2 } from 'lucide-react';
+import { Moon, Sun, Eye, Music, Info, ExternalLink, Bell, BellOff, TypeOutline, Download, Trash2, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { useSettings } from '@/hooks/useSettings';
 import { usePrayerNotification } from '@/hooks/usePrayerNotification';
 import { cn } from '@/lib/utils';
@@ -24,6 +24,36 @@ export function SettingsPage() {
   const [downloadingOffline, setDownloadingOffline] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateCheckStatus(null);
+    try {
+      if (!('serviceWorker' in navigator)) {
+        setUpdateCheckStatus('Browser tidak mendukung pembaruan otomatis.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) {
+        setUpdateCheckStatus('Aplikasi sudah menggunakan versi terbaru.');
+        return;
+      }
+      await reg.update();
+      window.dispatchEvent(new Event('pwa-check-update'));
+      if (reg.waiting) {
+        setUpdateCheckStatus('Versi baru siap! Klik "Perbarui" pada notifikasi di bawah.');
+      } else {
+        setUpdateCheckStatus('Aplikasi sudah menggunakan versi terbaru.');
+      }
+    } catch {
+      setUpdateCheckStatus('Gagal memeriksa pembaruan. Periksa koneksi internet.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     listOfflineSurahNumbers().then((nums) => {
@@ -419,6 +449,23 @@ export function SettingsPage() {
               MediaPipe <ExternalLink className="w-3 h-3" />
             </a>.
           </p>
+
+          <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={handleCheckUpdate}
+              disabled={checkingUpdate}
+              className="w-full py-2.5 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', checkingUpdate && 'animate-spin')} />
+              {checkingUpdate ? 'Memeriksa pembaruan...' : 'Cek Pembaruan Aplikasi'}
+            </button>
+            {updateCheckStatus && (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-2 text-center">
+                {updateCheckStatus}
+              </p>
+            )}
+          </div>
         </motion.div>
       </div>
     </div>

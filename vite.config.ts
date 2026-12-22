@@ -9,8 +9,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.svg'],
+      registerType: 'prompt',
+      includeAssets: ['icon.svg', 'apple-touch-icon.svg', 'og-image.jpg'],
       manifest: {
         name: 'Ramadhan Quran',
         short_name: 'Quran',
@@ -39,6 +39,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
             // Cache Quran API responses
