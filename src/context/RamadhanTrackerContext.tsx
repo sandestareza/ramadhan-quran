@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-
-const RAMADHAN_TRACKER_KEY = 'ramadhan-tracker-data';
+import {
+  DEFAULT_RAMADHAN_START_DATE,
+  RAMADHAN_TRACKER_STORAGE_KEY,
+  isValidDateString,
+  loadRamadhanStartDate,
+  saveRamadhanStartDate,
+} from '@/lib/ramadhan';
 
 export interface DailyIbadah {
   date: string; // YYYY-MM-DD
@@ -68,6 +73,9 @@ interface RamadhanTrackerContextType {
   calculateDailyTarget: (remainingDays: number, currentTotalRead: number) => number;
   targetKhatam: number;
   startPage: number;
+  ramadhanStartDate: string;
+  setRamadhanStartDate: (dateStr: string) => void;
+  resetRamadhanStartDate: () => void;
   logs: Record<string, DailyIbadah>;
 }
 
@@ -75,21 +83,33 @@ export const RamadhanTrackerContext = createContext<RamadhanTrackerContextType |
 
 function loadState(): RamadhanState {
   try {
-    const raw = localStorage.getItem(RAMADHAN_TRACKER_KEY);
+    const raw = localStorage.getItem(RAMADHAN_TRACKER_STORAGE_KEY);
     return raw ? { ...DEFAULT_STATE, ...JSON.parse(raw) } : DEFAULT_STATE;
   } catch { return DEFAULT_STATE; }
 }
 
 function saveState(state: RamadhanState) {
-  localStorage.setItem(RAMADHAN_TRACKER_KEY, JSON.stringify(state));
+  localStorage.setItem(RAMADHAN_TRACKER_STORAGE_KEY, JSON.stringify(state));
 }
 
 export function RamadhanTrackerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<RamadhanState>(loadState);
+  const [ramadhanStartDate, setRamadhanStartDateState] = useState<string>(loadRamadhanStartDate);
 
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  const setRamadhanStartDate = useCallback((dateStr: string) => {
+    if (!isValidDateString(dateStr)) return;
+    setRamadhanStartDateState(dateStr);
+    saveRamadhanStartDate(dateStr);
+  }, []);
+
+  const resetRamadhanStartDate = useCallback(() => {
+    setRamadhanStartDateState(DEFAULT_RAMADHAN_START_DATE);
+    saveRamadhanStartDate(DEFAULT_RAMADHAN_START_DATE);
+  }, []);
 
   const getDailyLog = useCallback((date: string): DailyIbadah => {
     return state.logs[date] || { ...DEFAULT_IBADAH, date };
@@ -177,6 +197,9 @@ export function RamadhanTrackerProvider({ children }: { children: ReactNode }) {
       calculateDailyTarget,
       targetKhatam: state.targetKhatam,
       startPage: state.startPage,
+      ramadhanStartDate,
+      setRamadhanStartDate,
+      resetRamadhanStartDate,
       logs: state.logs,
     }}>
       {children}

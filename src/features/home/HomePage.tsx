@@ -24,6 +24,11 @@ import { ReadingActivityCard } from "@/components/ReadingActivityCard";
 import { RecentHistoryCard } from "@/components/RecentHistoryCard";
 import { useMemo, useState, useEffect } from "react";
 import type { JadwalSholat } from "@/types";
+import {
+  RAMADHAN_HIJRI_YEAR,
+  getRamadhanStatus,
+  loadRamadhanStartDate,
+} from "@/lib/ramadhan";
 
 const container = {
   hidden: { opacity: 0 },
@@ -91,6 +96,12 @@ export function HomePage() {
   const bulan = now.getMonth() + 1;
   const tahun = now.getFullYear();
   const todayStr = `${tahun}-${String(bulan).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+  const [ramadhanStartDate] = useState<string>(loadRamadhanStartDate);
+  const ramadhanStatus = useMemo(() => {
+    return getRamadhanStatus(now, ramadhanStartDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ramadhanStartDate, tick]);
 
   const { data: jadwalData } = useJadwalSholat(
     location.provinsi,
@@ -161,23 +172,69 @@ export function HomePage() {
           >
              <button
               onClick={() => navigate({ to: "/ramadhan-tracker" })}
-              className="w-full flex items-center gap-4 bg-linear-to-r from-emerald-500 to-teal-600 rounded-3xl p-5 text-left shadow-xl shadow-teal-500/20 relative overflow-hidden group"
+              className="w-full bg-linear-to-r from-emerald-500 to-teal-600 rounded-3xl p-5 text-left shadow-xl shadow-teal-500/20 relative overflow-hidden group"
             >
               {/* Decorative elements */}
               <div className="absolute top-0 right-0 opacity-10 text-9xl transform translate-x-8 -translate-y-4 rotate-12 transition-transform group-hover:scale-110 duration-700">🌙</div>
               <div className="absolute bottom-0 left-0 opacity-10 text-6xl transform -translate-x-4 translate-y-4 -rotate-12">✨</div>
               
-              <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-inner shrink-0">
-                📅
+              <div className="flex items-center gap-4 relative z-10">
+                <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-inner shrink-0">
+                  📅
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-white font-bold text-lg mb-1">Ramadhan Tracker</h3>
+                  <p className="text-teal-100 text-xs font-medium opacity-90 leading-relaxed">
+                    Pantau ibadah harian &amp; target khatam Quran
+                  </p>
+                </div>
+                <div className="bg-white/20 p-2.5 rounded-full backdrop-blur-sm group-hover:bg-white/30 transition-colors shrink-0">
+                  <ChevronRight className="w-5 h-5 text-white" />
+                </div>
               </div>
-              <div className="flex-1 relative z-10 min-w-0">
-                <h3 className="text-white font-bold text-lg mb-1">Ramadhan Tracker</h3>
-                <p className="text-teal-100 text-xs font-medium opacity-90 leading-relaxed">
-                  Pantau ibadah harian &<br/> target khatam Quran
-                </p>
-              </div>
-              <div className="bg-white/20 p-2.5 rounded-full backdrop-blur-sm group-hover:bg-white/30 transition-colors">
-                <ChevronRight className="w-5 h-5 text-white" />
+
+              <div className="mt-4 relative z-10">
+                {ramadhanStatus.phase === "before" && (
+                  <div>
+                    <p className="text-[11px] font-medium text-teal-100/90 mb-2">
+                      Menuju Ramadhan {RAMADHAN_HIJRI_YEAR} H
+                    </p>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { label: "Hari", value: ramadhanStatus.days },
+                        { label: "Jam", value: ramadhanStatus.hours },
+                        { label: "Menit", value: ramadhanStatus.minutes },
+                        { label: "Detik", value: ramadhanStatus.seconds },
+                      ].map((unit) => (
+                        <div
+                          key={unit.label}
+                          className="bg-white/15 backdrop-blur-sm border border-white/15 rounded-xl py-2 px-1 text-center"
+                        >
+                          <p className="text-lg font-bold text-white leading-tight tabular-nums">
+                            {String(unit.value).padStart(2, "0")}
+                          </p>
+                          <p className="text-[10px] uppercase tracking-wide text-teal-100/80 font-medium">
+                            {unit.label}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {ramadhanStatus.phase === "during" && (
+                  <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm border border-white/15 rounded-xl px-3 py-1.5 text-xs font-semibold text-white">
+                    <span>🌙</span>
+                    <span>Hari ke-{ramadhanStatus.day} Ramadhan {RAMADHAN_HIJRI_YEAR} H</span>
+                  </div>
+                )}
+
+                {ramadhanStatus.phase === "after" && (
+                  <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm border border-white/15 rounded-xl px-3 py-1.5 text-xs font-semibold text-white">
+                    <span>✨</span>
+                    <span>Ramadhan {RAMADHAN_HIJRI_YEAR} H Selesai</span>
+                  </div>
+                )}
               </div>
             </button>
           </motion.div>

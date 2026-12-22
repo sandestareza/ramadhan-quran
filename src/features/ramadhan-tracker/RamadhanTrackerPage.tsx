@@ -1,53 +1,73 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DailyChecklist } from './components/DailyChecklist';
 import { TrackerDashboard } from './components/TrackerDashboard';
 import { KhatamTargetModal } from './components/KhatamTargetModal';
+import { RamadhanSettingsModal } from './components/RamadhanSettingsModal';
 import { cn } from '@/lib/utils';
 import { format, addDays, startOfToday } from 'date-fns';
 import { id } from 'date-fns/locale';
 import { useRamadhanTracker } from '@/hooks/useRamadhanTracker';
-import { Trophy, ArrowLeft } from 'lucide-react';
+import { Trophy, ArrowLeft, Settings } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { RamadhanTrackerProvider } from '@/context/RamadhanTrackerContext';
+import {
+  RAMADHAN_DURATION_DAYS,
+  RAMADHAN_HIJRI_YEAR,
+  clampDateToRamadhan,
+  parseLocalDate,
+} from '@/lib/ramadhan';
 
 function RamadhanTrackerContent() {
   const navigate = useNavigate();
-  const [selectedDate, setSelectedDate] = useState(format(startOfToday(), 'yyyy-MM-dd'));
-  const { getDailyProgress, getDailyLog } = useRamadhanTracker();
+  const { getDailyProgress, ramadhanStartDate } = useRamadhanTracker();
+  const [selectedDate, setSelectedDate] = useState(() =>
+    clampDateToRamadhan(startOfToday(), ramadhanStartDate)
+  );
   const [isKhatamModalOpen, setIsKhatamModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Calculate Ramadhan days (Mock for now, should ideally be configured)
-  // Assuming Ramadhan 2026 starts around Feb 19
-  const ramadhanStart = new Date('2026-02-19'); 
-  const days = Array.from({ length: 30 }, (_, i) => {
-    const date = addDays(ramadhanStart, i);
-    return {
-      day: i + 1,
-      date: format(date, 'yyyy-MM-dd'),
-      dayName: format(date, 'EEE', { locale: id }), // Senin, Selasa...
-      dateNum: format(date, 'dd'), // 18, 19...
-    };
-  });
+  const days = useMemo(() => {
+    const ramadhanStart = parseLocalDate(ramadhanStartDate);
+    return Array.from({ length: RAMADHAN_DURATION_DAYS }, (_, i) => {
+      const date = addDays(ramadhanStart, i);
+      return {
+        day: i + 1,
+        date: format(date, 'yyyy-MM-dd'),
+        dayName: format(date, 'EEE', { locale: id }),
+        dateNum: format(date, 'dd'),
+      };
+    });
+  }, [ramadhanStartDate]);
 
-  const selectedDayIndex = days.findIndex(d => d.date === selectedDate);
+  useEffect(() => {
+    if (!days.some((d) => d.date === selectedDate)) {
+      setSelectedDate(clampDateToRamadhan(startOfToday(), ramadhanStartDate));
+    }
+  }, [days, ramadhanStartDate, selectedDate]);
+
+  const selectedDayIndex = days.findIndex((d) => d.date === selectedDate);
   const currentProgress = getDailyProgress(selectedDate);
 
-  // Scroll to selected day on mount
-  const scrollRef = (node: HTMLDivElement) => {
-    if (node) {
-      const selected = node.querySelector(`[data-date="${selectedDate}"]`);
-      if (selected) {
-        // selected.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const selected = container.querySelector(`[data-date="${selectedDate}"]`);
+    if (selected) {
+      selected.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     }
-  };
+  }, [selectedDate, ramadhanStartDate]);
 
   return (
     <div className="pb-24 bg-gray-50 dark:bg-gray-950 min-h-screen">
-      <KhatamTargetModal 
-        isOpen={isKhatamModalOpen} 
-        onClose={() => setIsKhatamModalOpen(false)} 
+      <KhatamTargetModal
+        isOpen={isKhatamModalOpen}
+        onClose={() => setIsKhatamModalOpen(false)}
+      />
+      <RamadhanSettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
       />
 
       {/* Header */}
@@ -67,18 +87,27 @@ function RamadhanTrackerContent() {
               <div>
                  <h1 className="text-xl font-bold text-white leading-tight">Ramadhan Tracker</h1>
                  <p className="text-teal-100/80 text-xs font-medium">
-                   Hari ke-{days[selectedDayIndex]?.day || '?'}
+                   Hari ke-{days[selectedDayIndex]?.day ?? 1} • {RAMADHAN_HIJRI_YEAR} H
                  </p>
               </div>
             </div>
-            
-            <button 
-              onClick={() => setIsKhatamModalOpen(true)}
-              className="bg-white/10 backdrop-blur-md p-2.5 rounded-xl text-white hover:bg-white/20 transition-all border border-white/10 active:scale-95 flex items-center gap-2 group"
-            >
-               <span className="text-xs font-medium text-teal-100/90 hidden sm:inline-block group-hover:text-white">Target Khatam</span>
-               <Trophy className="w-5 h-5 text-yellow-300 drop-shadow-md" />
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsSettingsModalOpen(true)}
+                aria-label="Pengaturan tanggal Ramadhan"
+                className="bg-white/10 backdrop-blur-md p-2.5 rounded-xl text-white hover:bg-white/20 transition-all border border-white/10 active:scale-95"
+              >
+                 <Settings className="w-5 h-5" />
+              </button>
+              <button 
+                onClick={() => setIsKhatamModalOpen(true)}
+                className="bg-white/10 backdrop-blur-md p-2.5 rounded-xl text-white hover:bg-white/20 transition-all border border-white/10 active:scale-95 flex items-center gap-2 group"
+              >
+                 <span className="text-xs font-medium text-teal-100/90 hidden sm:inline-block group-hover:text-white">Target Khatam</span>
+                 <Trophy className="w-5 h-5 text-yellow-300 drop-shadow-md" />
+              </button>
+            </div>
          </div>
 
          <TrackerDashboard />
@@ -86,11 +115,10 @@ function RamadhanTrackerContent() {
 
       <div className="-mt-8">
         {/* Horizontal Calendar Strip */}
-        <div className="flex overflow-x-auto gap-3 px-6 pb-6 pt-10 snap-x hide-scrollbar" ref={scrollRef}>
+        <div className="flex overflow-x-auto gap-3 px-6 pb-6 pt-10 snap-x hide-scrollbar" ref={scrollContainerRef}>
           {days.map((day) => {
             const isSelected = day.date === selectedDate;
             const progress = getDailyProgress(day.date);
-            const isPast = day.date < format(startOfToday(), 'yyyy-MM-dd');
             
             return (
               <button
