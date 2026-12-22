@@ -399,14 +399,25 @@ export function SettingsPage() {
             </div>
             <div className="flex-1">
               <p className="font-semibold text-gray-900 dark:text-gray-100 text-sm">Ramadhan Quran</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">v1.0.0</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">v2.0.0 • Ramadhan 1448 H / 2027</p>
             </div>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-3 leading-relaxed">
-            Aplikasi Al-Qur'an digital modern. Data disediakan oleh{' '}
+            Aplikasi Al-Qur&apos;an &amp; pendamping ibadah Ramadhan (Surah, Juz, Cari Ayat, Doa, Zakat, Tracker, Game &amp; Mode AR).
+          </p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
+            Data disediakan oleh{' '}
             <a href="https://equran.id" target="_blank" rel="noopener noreferrer" className="text-primary-600 dark:text-primary-400 inline-flex items-center gap-0.5">
               equran.id <ExternalLink className="w-3 h-3" />
             </a>
+            {' '}dan{' '}
+            <a href="https://alquran.cloud" target="_blank" rel="noopener noreferrer" className="text-primary-600 dark:text-primary-400 inline-flex items-center gap-0.5">
+              alquran.cloud <ExternalLink className="w-3 h-3" />
+            </a>
+            . Deteksi pose AR didukung{' '}
+            <a href="https://developers.google.com/mediapipe" target="_blank" rel="noopener noreferrer" className="text-primary-600 dark:text-primary-400 inline-flex items-center gap-0.5">
+              MediaPipe <ExternalLink className="w-3 h-3" />
+            </a>.
           </p>
         </motion.div>
       </div>
