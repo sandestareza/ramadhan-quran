@@ -7,7 +7,7 @@ import { bookmarkRoute } from './bookmark';
 import { settingsRoute } from './settings';
 import { doaRoute } from './doa';
 import { jadwalSholatRoute } from './jadwal-sholat';
-import { gameHubRoute, gamePlayRoute } from './game';
+import { gameHubRoute, gameArRoute, gamePlayRoute } from './game';
 import { kiblatRoute } from './kiblat';
 import { hafalanRoute } from './hafalan';
 import { hafalanSessionRoute } from './hafalan.$surahId';
@@ -23,6 +23,7 @@ const routeTree = rootRoute.addChildren([
   doaRoute,
   jadwalSholatRoute,
   gameHubRoute,
+  gameArRoute,
   gamePlayRoute,
   kiblatRoute,
   hafalanRoute,

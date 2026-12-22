@@ -16,6 +16,10 @@ export function BottomNav() {
   const location = useLocation();
   const currentPath = location.pathname;
 
+  if (currentPath.startsWith('/game/ar')) {
+    return null;
+  }
+
   const getActiveIndex = () => {
     if (currentPath === '/') return 0;
     const idx = NAV_ITEMS.findIndex((item, i) => i > 0 && currentPath.startsWith(item.path));

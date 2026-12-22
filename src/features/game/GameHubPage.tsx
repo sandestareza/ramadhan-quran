@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { useNavigate } from '@tanstack/react-router';
-import { Gamepad2, BookOpen, Languages, ArrowRight, Trophy, Star } from 'lucide-react';
+import { Gamepad2, BookOpen, Languages, ArrowRight, Trophy, Star, Camera } from 'lucide-react';
+import { getBestGameHighScore } from '@/lib/game';
+import { getBestArHighScore } from '@/lib/ar-game';
 
 const GAMES = [
   {
@@ -45,12 +47,12 @@ const item = {
 export function GameHubPage() {
   const navigate = useNavigate();
 
-  // Get high scores from localStorage
-  const getHighScore = (mode: string): number => {
-    try {
-      return Number(localStorage.getItem(`game-highscore-${mode}`)) || 0;
-    } catch { return 0; }
+  const getHighScore = (mode: (typeof GAMES)[number]['mode']): number => {
+    return getBestGameHighScore(mode);
   };
+
+  const arHighScore = getBestArHighScore();
+  const topHighScore = Math.max(...GAMES.map(g => getHighScore(g.mode)), arHighScore, 0);
 
   return (
     <div className="pb-safe">
@@ -88,13 +90,13 @@ export function GameHubPage() {
             <Trophy className="w-5 h-5 text-yellow-200 mx-auto mb-1" />
             <p className="text-[10px] text-white/70">Skor Tertinggi</p>
             <p className="text-lg font-bold text-white">
-              {Math.max(...GAMES.map(g => getHighScore(g.mode)), 0)}
+              {topHighScore}
             </p>
           </div>
           <div className="flex-1 bg-white/15 backdrop-blur-sm rounded-2xl p-3 text-center">
             <Star className="w-5 h-5 text-yellow-200 mx-auto mb-1" />
-            <p className="text-[10px] text-white/70">3 Mode Game</p>
-            <p className="text-lg font-bold text-white">Juz 30</p>
+            <p className="text-[10px] text-white/70">3 Level • 4 Mode</p>
+            <p className="text-lg font-bold text-white">30 Juz</p>
           </div>
         </motion.div>
       </div>
@@ -148,14 +150,51 @@ export function GameHubPage() {
           );
         })}
 
+        {/* AR Game Card */}
+        <motion.button
+          variants={item}
+          whileTap={{ scale: 0.97 }}
+          onClick={() => navigate({ to: '/game/ar' })}
+          className="w-full text-left"
+        >
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-cyan-500 to-emerald-600 dark:from-cyan-700 dark:to-emerald-800 p-5 shadow-lg">
+            <div className="absolute top-2 right-3 text-5xl opacity-20">📸</div>
+
+            <div className="flex items-start gap-4">
+              <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-3xl shrink-0">
+                <Camera className="w-7 h-7 text-white" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-lg font-bold text-white">AR Tebak Surah</h3>
+                  <span className="text-[10px] font-bold uppercase tracking-wide bg-white/25 text-white px-2 py-0.5 rounded-full">
+                    Kamera AR
+                  </span>
+                </div>
+                <p className="text-white/85 text-sm mt-0.5">Gerakkan tangan di kamera untuk memilih jawaban!</p>
+
+                {arHighScore > 0 && (
+                  <div className="mt-2 inline-flex items-center gap-1.5 bg-white/20 rounded-full px-3 py-1">
+                    <Trophy className="w-3 h-3 text-yellow-200" />
+                    <span className="text-xs font-semibold text-white">{arHighScore} pts</span>
+                  </div>
+                )}
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0 self-center">
+                <ArrowRight className="w-5 h-5 text-white" />
+              </div>
+            </div>
+          </div>
+        </motion.button>
+
         {/* Info card */}
         <motion.div
           variants={item}
           className="bg-amber-50 dark:bg-amber-950/30 rounded-2xl p-4 border border-amber-200 dark:border-amber-800/50"
         >
-          <p className="text-sm text-amber-800 dark:text-amber-300 font-medium">💡 Tips untuk Anak</p>
+          <p className="text-sm text-amber-800 dark:text-amber-300 font-medium">💡 Pilihan Level</p>
           <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-            Soal diambil dari surah-surah pendek di Juz 30 (An-Naba sampai An-Nas). Cocok untuk belajar hafalan! Setiap ronde berisi 10 pertanyaan.
+            <strong>Mudah:</strong> Juz 30 • <strong>Sedang:</strong> Juz 26–30 • <strong>Sulit:</strong> Semua 30 Juz (Al-Fatihah – An-Nas). Setiap ronde berisi 10 pertanyaan acak.
           </p>
         </motion.div>
       </motion.div>

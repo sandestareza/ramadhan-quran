@@ -1,9 +1,8 @@
 import { useState, useCallback } from 'react';
 import { quranApi } from '@/services/api';
-import type { GameMode, GameQuestion, GameState, Ayat } from '@/types';
+import { GAME_LEVEL_MAP } from '@/lib/game';
+import type { GameDifficulty, GameMode, GameQuestion, GameState, Ayat } from '@/types';
 
-// Short surahs for kids (Juz 30: 78-114)
-const SHORT_SURAH_RANGE = { start: 78, end: 114 };
 const QUESTIONS_PER_ROUND = 10;
 
 function shuffleArray<T>(arr: T[]): T[] {
@@ -29,10 +28,11 @@ interface SurahData {
   ayat: Ayat[];
 }
 
-async function fetchRandomSurahs(count: number): Promise<SurahData[]> {
+async function fetchRandomSurahs(count: number, difficulty: GameDifficulty): Promise<SurahData[]> {
+  const { start, end } = GAME_LEVEL_MAP[difficulty].surahRange;
   const ids = new Set<number>();
   while (ids.size < count) {
-    ids.add(randomInt(SHORT_SURAH_RANGE.start, SHORT_SURAH_RANGE.end));
+    ids.add(randomInt(start, end));
   }
 
   const results = await Promise.all(
@@ -50,13 +50,13 @@ async function fetchRandomSurahs(count: number): Promise<SurahData[]> {
 }
 
 // Generate questions for "Tebak Surah" mode
-async function generateTebakSurah(): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(8);
+async function generateTebakSurah(difficulty: GameDifficulty): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(8, difficulty);
   const questions: GameQuestion[] = [];
 
   for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
     const correct = surahs[i % surahs.length];
-    const ayat = correct.ayat[randomInt(0, Math.min(correct.ayat.length - 1, 4))];
+    const ayat = correct.ayat[randomInt(0, correct.ayat.length - 1)];
 
     // Pick 3 wrong answers
     const wrongSurahs = pickRandom(
@@ -84,8 +84,8 @@ async function generateTebakSurah(): Promise<GameQuestion[]> {
 }
 
 // Generate questions for "Sambung Ayat" mode
-async function generateSambungAyat(): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(6);
+async function generateSambungAyat(difficulty: GameDifficulty): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(6, difficulty);
   const questions: GameQuestion[] = [];
 
   for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
@@ -99,25 +99,25 @@ async function generateSambungAyat(): Promise<GameQuestion[]> {
     // Get wrong options from other ayat in same or different surah
     const allOtherAyat = surahs
       .flatMap(s => s.ayat)
-      .filter(a => a.nomorAyat !== nextAyat.nomorAyat || true)
       .filter(a => a.teksArab !== nextAyat.teksArab);
 
     const wrongAyat = pickRandom(allOtherAyat, 3);
 
-    // Truncate for display — show first ~40 chars
+    // Truncate for display — show first ~60 chars
     const truncate = (t: string) => t.length > 60 ? t.slice(0, 60) + '...' : t;
+    const correctText = truncate(nextAyat.teksArab);
 
     const choices = shuffleArray([
-      truncate(nextAyat.teksArab),
-      ...wrongAyat.map(a => truncate(a.teksArab)),
+      { text: correctText, isCorrect: true },
+      ...wrongAyat.map(a => ({ text: truncate(a.teksArab), isCorrect: false })),
     ]);
 
     questions.push({
       id: i,
       questionText: currentAyat.teksArab,
       questionSubText: `${surah.namaLatin} : ${currentAyat.nomorAyat} — Ayat selanjutnya?`,
-      choices,
-      correctIndex: choices.indexOf(truncate(nextAyat.teksArab)),
+      choices: choices.map(c => c.text),
+      correctIndex: choices.findIndex(c => c.isCorrect),
       surahName: surah.namaLatin,
       audioUrl: currentAyat.audio['05'],
     });
@@ -127,8 +127,8 @@ async function generateSambungAyat(): Promise<GameQuestion[]> {
 }
 
 // Generate questions for "Tebak Arti" mode
-async function generateTebakArti(): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(6);
+async function generateTebakArti(difficulty: GameDifficulty): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(6, difficulty);
   const questions: GameQuestion[] = [];
 
   const allAyat = surahs.flatMap(s =>
@@ -168,6 +168,7 @@ async function generateTebakArti(): Promise<GameQuestion[]> {
 
 const INITIAL_STATE: GameState = {
   mode: 'tebak-surah',
+  difficulty: 'mudah',
   questions: [],
   currentIndex: 0,
   score: 0,
@@ -181,25 +182,28 @@ const INITIAL_STATE: GameState = {
 export function useGameEngine() {
   const [state, setState] = useState<GameState>(INITIAL_STATE);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const startGame = useCallback(async (mode: GameMode) => {
+  const startGame = useCallback(async (mode: GameMode, difficulty: GameDifficulty) => {
     setLoading(true);
+    setError(null);
     try {
       let questions: GameQuestion[];
       switch (mode) {
         case 'tebak-surah':
-          questions = await generateTebakSurah();
+          questions = await generateTebakSurah(difficulty);
           break;
         case 'sambung-ayat':
-          questions = await generateSambungAyat();
+          questions = await generateSambungAyat(difficulty);
           break;
         case 'tebak-arti':
-          questions = await generateTebakArti();
+          questions = await generateTebakArti(difficulty);
           break;
       }
 
       setState({
         mode,
+        difficulty,
         questions,
         currentIndex: 0,
         score: 0,
@@ -209,6 +213,8 @@ export function useGameEngine() {
         status: 'playing',
         selectedAnswer: null,
       });
+    } catch {
+      setError('Gagal memuat soal dari server. Periksa koneksi internet lalu coba lagi.');
     } finally {
       setLoading(false);
     }
@@ -255,11 +261,13 @@ export function useGameEngine() {
 
   const resetGame = useCallback(() => {
     setState(INITIAL_STATE);
+    setError(null);
   }, []);
 
   return {
     state,
     loading,
+    error,
     startGame,
     submitAnswer,
     nextQuestion,

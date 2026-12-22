@@ -187,6 +187,7 @@ export interface SholatLocation {
 
 // Game
 export type GameMode = 'tebak-surah' | 'sambung-ayat' | 'tebak-arti';
+export type GameDifficulty = 'mudah' | 'sedang' | 'sulit';
 
 export interface GameQuestion {
   id: number;
@@ -200,6 +201,7 @@ export interface GameQuestion {
 
 export interface GameState {
   mode: GameMode;
+  difficulty: GameDifficulty;
   questions: GameQuestion[];
   currentIndex: number;
   score: number;

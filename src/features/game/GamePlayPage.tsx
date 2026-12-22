@@ -1,9 +1,10 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, CheckCircle2, XCircle, Star, Trophy, RotateCcw, Home, Zap, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, Star, Trophy, RotateCcw, Home, Zap, Volume2, VolumeX, ArrowRight, Layers } from 'lucide-react';
 import { useGameEngine } from '@/hooks/useGameEngine';
-import type { GameMode } from '@/types';
+import { GAME_LEVELS, GAME_LEVEL_MAP, getGameHighScore, saveGameHighScore } from '@/lib/game';
+import type { GameDifficulty, GameMode } from '@/types';
 
 const MODE_CONFIG: Record<GameMode, { title: string; emoji: string; color: string }> = {
   'tebak-surah': { title: 'Tebak Surah', emoji: '🎯', color: 'from-amber-400 to-orange-500' },
@@ -64,15 +65,21 @@ function StarRating({ score, total }: { score: number; total: number }) {
 export function GamePlayPage() {
   const navigate = useNavigate();
   const { mode } = useParams({ from: '/game/$mode' });
-  const { state, loading, startGame, submitAnswer, nextQuestion, resetGame } = useGameEngine();
+  const gameMode = (mode in MODE_CONFIG ? mode : 'tebak-surah') as GameMode;
+  const { state, loading, error, startGame, submitAnswer, nextQuestion, resetGame } = useGameEngine();
+  const [selectedLevel, setSelectedLevel] = useState<GameDifficulty | null>(null);
 
-  const config = MODE_CONFIG[mode as GameMode] || MODE_CONFIG['tebak-surah'];
+  const config = MODE_CONFIG[gameMode];
 
-  useEffect(() => {
-    if (mode) {
-      startGame(mode as GameMode);
-    }
-  }, [mode, startGame]);
+  const handleSelectLevel = useCallback((level: GameDifficulty) => {
+    setSelectedLevel(level);
+    startGame(gameMode, level);
+  }, [gameMode, startGame]);
+
+  const handleChangeLevel = useCallback(() => {
+    resetGame();
+    setSelectedLevel(null);
+  }, [resetGame]);
 
   // Audio management
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -100,7 +107,7 @@ export function GamePlayPage() {
 
   // Auto-play audio when new question appears
   useEffect(() => {
-    if (state.status === 'playing' && state.questions.length > 0) {
+    if (selectedLevel && state.status === 'playing' && state.questions.length > 0) {
       const q = state.questions[state.currentIndex];
       if (q.audioUrl) {
         // Small delay so the slide animation finishes first
@@ -108,7 +115,7 @@ export function GamePlayPage() {
         return () => clearTimeout(timer);
       }
     }
-  }, [state.currentIndex, state.status, state.questions, playAudio]);
+  }, [selectedLevel, state.currentIndex, state.status, state.questions, playAudio]);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -118,13 +125,120 @@ export function GamePlayPage() {
   // Save high score when game finishes
   useEffect(() => {
     if (state.status === 'finished') {
-      const key = `game-highscore-${state.mode}`;
-      const prev = Number(localStorage.getItem(key)) || 0;
-      if (state.score > prev) {
-        localStorage.setItem(key, String(state.score));
-      }
+      saveGameHighScore(state.mode, state.difficulty, state.score);
     }
-  }, [state.status, state.score, state.mode]);
+  }, [state.status, state.score, state.mode, state.difficulty]);
+
+  // Level selector screen
+  if (!selectedLevel) {
+    return (
+      <div className="min-h-screen pb-safe">
+        <div className={`relative overflow-hidden bg-gradient-to-br ${config.color} rounded-b-[2rem] px-6 pt-8 pb-10`}>
+          <div className="absolute top-4 right-5 text-6xl opacity-15 pointer-events-none select-none">{config.emoji}</div>
+
+          <button
+            onClick={() => navigate({ to: '/game' })}
+            className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white mb-5 active:scale-95 transition-transform"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <p className="text-white/80 text-xs font-semibold uppercase tracking-wider mb-1">Pilih Level</p>
+            <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+              <span>{config.emoji}</span>
+              <span>{config.title}</span>
+            </h1>
+            <p className="text-white/85 text-sm mt-1">
+              Tentukan cakupan surah yang ingin diujikan.
+            </p>
+          </motion.div>
+        </div>
+
+        <div className="px-5 mt-6 space-y-4 pb-8">
+          {GAME_LEVELS.map((level, idx) => {
+            const highScore = getGameHighScore(gameMode, level.id);
+            const surahCount = level.surahRange.end - level.surahRange.start + 1;
+            return (
+              <motion.button
+                key={level.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.08 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => handleSelectLevel(level.id)}
+                className="w-full text-left"
+              >
+                <div className={`relative overflow-hidden rounded-3xl bg-gradient-to-r ${level.cardClass} p-5 shadow-lg`}>
+                  <div className="absolute -right-2 -bottom-2 text-6xl opacity-15 pointer-events-none select-none">
+                    {level.emoji}
+                  </div>
+                  <div className="flex items-center gap-4 relative z-10">
+                    <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-3xl shrink-0">
+                      {level.emoji}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-bold text-white">{level.label}</h3>
+                        <span className="text-[11px] font-semibold bg-white/25 text-white px-2 py-0.5 rounded-full">
+                          {level.juzLabel}
+                        </span>
+                      </div>
+                      <p className="text-white/85 text-xs mt-1">{level.description}</p>
+                      <div className="flex items-center gap-2 mt-2 flex-wrap">
+                        <span className="text-[11px] text-white/90 font-medium bg-black/15 rounded-full px-2.5 py-0.5">
+                          {surahCount} Surah
+                        </span>
+                        {highScore > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-yellow-100 bg-white/20 rounded-full px-2.5 py-0.5">
+                            <Trophy className="w-3 h-3 text-yellow-200" />
+                            {highScore} pts
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                      <ArrowRight className="w-5 h-5 text-white" />
+                    </div>
+                  </div>
+                </div>
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Error screen
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="text-5xl">📡</div>
+        <p className="text-lg font-bold text-gray-800 dark:text-gray-100">Oops, gagal memuat soal</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 max-w-xs">{error}</p>
+        <div className="flex items-center gap-3 mt-2 w-full max-w-xs">
+          <button
+            onClick={handleChangeLevel}
+            className="flex-1 py-3 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-semibold text-sm"
+          >
+            Pilih Level
+          </button>
+          <button
+            onClick={() => startGame(gameMode, selectedLevel)}
+            className={`flex-1 py-3 rounded-2xl bg-gradient-to-r ${config.color} text-white font-semibold text-sm shadow-lg`}
+          >
+            Coba Lagi
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const activeLevel = GAME_LEVEL_MAP[selectedLevel];
 
   if (loading || state.questions.length === 0) {
     return (
@@ -137,6 +251,9 @@ export function GamePlayPage() {
           {config.emoji}
         </motion.div>
         <p className="text-lg font-semibold text-gray-700 dark:text-gray-300">Menyiapkan soal...</p>
+        <span className={`text-xs font-semibold px-3 py-1 rounded-full ${activeLevel.badgeClass}`}>
+          {activeLevel.emoji} {activeLevel.label} • {activeLevel.juzLabel}
+        </span>
         <div className="flex gap-1.5">
           {[0, 1, 2].map(i => (
             <motion.div
@@ -175,7 +292,13 @@ export function GamePlayPage() {
 
           <StarRating score={state.score} total={totalQ} />
 
-          <div className="mt-6 bg-white dark:bg-gray-900 rounded-3xl p-6 border border-gray-100 dark:border-gray-800 shadow-xl">
+          <div className="mt-3 flex justify-center">
+            <span className={`text-xs font-semibold px-3 py-1 rounded-full ${activeLevel.badgeClass}`}>
+              {activeLevel.emoji} {activeLevel.label} • {activeLevel.juzLabel}
+            </span>
+          </div>
+
+          <div className="mt-5 bg-white dark:bg-gray-900 rounded-3xl p-6 border border-gray-100 dark:border-gray-800 shadow-xl">
             <div className="grid grid-cols-3 gap-4 mb-4">
               <div className="text-center">
                 <p className="text-3xl font-bold text-primary-600 dark:text-primary-400">{state.score}</p>
@@ -217,13 +340,20 @@ export function GamePlayPage() {
             </motion.button>
             <motion.button
               whileTap={{ scale: 0.95 }}
-              onClick={() => startGame(state.mode)}
+              onClick={() => startGame(state.mode, state.difficulty)}
               className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gradient-to-r ${config.color} text-white font-semibold text-sm shadow-lg`}
             >
               <RotateCcw className="w-4 h-4" />
               Main Lagi
             </motion.button>
           </div>
+          <button
+            onClick={handleChangeLevel}
+            className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+          >
+            <Layers className="w-4 h-4" />
+            Ganti Level
+          </button>
         </motion.div>
       </div>
     );
@@ -243,11 +373,16 @@ export function GamePlayPage() {
       <div className="px-5 pt-5 pb-3">
         <div className="flex items-center justify-between mb-3">
           <button
-            onClick={() => { resetGame(); navigate({ to: '/game' }); }}
+            onClick={handleChangeLevel}
             className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center"
+            aria-label="Kembali ke pilih level"
           >
             <ArrowLeft className="w-4 h-4 text-gray-600 dark:text-gray-300" />
           </button>
+
+          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${activeLevel.badgeClass}`}>
+            {activeLevel.emoji} {activeLevel.label}
+          </span>
 
           <div className="flex items-center gap-2">
             {state.streak >= 3 && (
@@ -386,7 +521,7 @@ export function GamePlayPage() {
                         String.fromCharCode(65 + idx)
                       )}
                     </div>
-                    <span className={`text-sm font-medium leading-snug ${textClass} ${question.choices[0]?.includes('\u0627') ? 'arabic-text text-base text-right flex-1' : ''}`} dir={question.choices[0]?.includes('\u0627') ? 'rtl' : 'ltr'}>
+                    <span className={`text-sm font-medium leading-snug ${textClass} ${state.mode === 'sambung-ayat' ? 'arabic-text text-base text-right flex-1' : ''}`} dir={state.mode === 'sambung-ayat' ? 'rtl' : 'ltr'}>
                       {choice}
                     </span>
                   </motion.button>
