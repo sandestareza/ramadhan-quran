@@ -1,6 +1,12 @@
 import { quranApi } from '@/services/api';
+import { JUZ_MAPPING, getSurahNumbersInJuz } from '@/data/juz-mapping';
 import { GAME_LEVELS, GAME_LEVEL_MAP } from '@/lib/game';
 import type { GameDifficulty } from '@/types';
+
+export type ArGameMode = 'tebak-surah' | 'sambung-ayat';
+export type ArTarget =
+  | { type: 'level'; difficulty: GameDifficulty }
+  | { type: 'juz'; juz: number };
 
 export const AR_GAME_KEY = 'ar-tebak-surah';
 export const AR_QUESTIONS_PER_ROUND = 10;
@@ -10,11 +16,12 @@ export type ArSide = 'left' | 'right';
 
 export interface ArQuestion {
   teksArab: string;
-  nomorAyat: number;
-  leftSurah: string;
-  rightSurah: string;
+  subText: string;
+  leftText: string;
+  rightText: string;
+  isRtlChoices: boolean;
   correctSide: ArSide;
-  correctSurah: string;
+  correctLabel: string;
 }
 
 export interface PoseLandmark {
@@ -111,26 +118,45 @@ export async function createMediaPipePose(
   return pose;
 }
 
-// High score helpers scoped per difficulty
-export function getArHighScoreKey(difficulty: GameDifficulty): string {
-  return `game-highscore-${AR_GAME_KEY}-${difficulty}`;
+// High score helpers scoped per mode + target (level or specific juz)
+export function getArHighScoreKey(mode: ArGameMode, target: ArTarget): string {
+  const suffix = target.type === 'juz' ? `juz-${target.juz}` : target.difficulty;
+  return `game-highscore-ar-${mode}-${suffix}`;
 }
 
-export function getArHighScore(difficulty: GameDifficulty): number {
+export function getArHighScore(mode: ArGameMode, target: ArTarget): number {
   try {
-    return Number(localStorage.getItem(getArHighScoreKey(difficulty))) || 0;
+    return Number(localStorage.getItem(getArHighScoreKey(mode, target))) || 0;
   } catch {
     return 0;
   }
 }
 
-export function getBestArHighScore(): number {
-  return Math.max(...GAME_LEVELS.map((l) => getArHighScore(l.id)), 0);
+export function getBestArHighScore(mode: ArGameMode): number {
+  const levelMax = Math.max(
+    ...GAME_LEVELS.map((l) => getArHighScore(mode, { type: 'level', difficulty: l.id })),
+    0
+  );
+  // Also preserve legacy tebak-surah key if present
+  const legacyMax =
+    mode === 'tebak-surah'
+      ? Math.max(
+          ...GAME_LEVELS.map((l) => {
+            try {
+              return Number(localStorage.getItem(`game-highscore-${AR_GAME_KEY}-${l.id}`)) || 0;
+            } catch {
+              return 0;
+            }
+          }),
+          0
+        )
+      : 0;
+  return Math.max(levelMax, legacyMax);
 }
 
-export function saveArHighScore(difficulty: GameDifficulty, score: number): void {
+export function saveArHighScore(mode: ArGameMode, target: ArTarget, score: number): void {
   try {
-    const key = getArHighScoreKey(difficulty);
+    const key = getArHighScoreKey(mode, target);
     const prev = Number(localStorage.getItem(key)) || 0;
     if (score > prev) {
       localStorage.setItem(key, String(score));
@@ -144,12 +170,65 @@ function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export async function fetchArQuestion(difficulty: GameDifficulty): Promise<ArQuestion> {
-  const { start, end } = GAME_LEVEL_MAP[difficulty].surahRange;
-  const correctSurahId = randomInt(start, end);
-  let wrongSurahId = randomInt(start, end);
-  while (wrongSurahId === correctSurahId) {
-    wrongSurahId = randomInt(start, end);
+function truncateText(text: string, maxLen = 58): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen)}...` : text;
+}
+
+function getSurahPoolForTarget(target: ArTarget): number[] {
+  if (target.type === 'juz') {
+    const info = JUZ_MAPPING.find((j) => j.juz === target.juz);
+    if (info) return getSurahNumbersInJuz(info);
+  }
+  const { start, end } =
+    target.type === 'level' ? GAME_LEVEL_MAP[target.difficulty].surahRange : { start: 78, end: 114 };
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+}
+
+export async function fetchArQuestion(mode: ArGameMode, target: ArTarget): Promise<ArQuestion> {
+  const pool = getSurahPoolForTarget(target);
+  const correctSurahId = pool[randomInt(0, pool.length - 1)];
+
+  if (mode === 'sambung-ayat') {
+    const detail = await quranApi.getSurahDetail(correctSurahId);
+    const ayatList = detail.ayat;
+    const ayatIdx = randomInt(0, Math.max(0, ayatList.length - 2));
+    const currentAyat = ayatList[ayatIdx];
+    const nextAyat = ayatList[ayatIdx + 1] ?? ayatList[ayatIdx];
+
+    // Pick wrong continuation from same surah (or another surah if short)
+    let candidates = ayatList.filter((a) => a.teksArab !== nextAyat.teksArab);
+    if (candidates.length === 0) {
+      const otherId = correctSurahId === 114 ? 113 : correctSurahId + 1;
+      const otherDetail = await quranApi.getSurahDetail(otherId);
+      candidates = otherDetail.ayat;
+    }
+    const wrongAyat = candidates[randomInt(0, candidates.length - 1)];
+
+    const isCorrectLeft = Math.random() < 0.5;
+    const correctChoice = truncateText(nextAyat.teksArab);
+    const wrongChoice = truncateText(wrongAyat.teksArab);
+
+    return {
+      teksArab: currentAyat.teksArab,
+      subText: `${detail.namaLatin} : ${currentAyat.nomorAyat} — Lanjutan ayat?`,
+      leftText: isCorrectLeft ? correctChoice : wrongChoice,
+      rightText: isCorrectLeft ? wrongChoice : correctChoice,
+      isRtlChoices: true,
+      correctSide: isCorrectLeft ? 'left' : 'right',
+      correctLabel: correctChoice,
+    };
+  }
+
+  // mode === 'tebak-surah' (guard single-surah Juz so we never infinite loop)
+  let wrongSurahId: number;
+  if (pool.length > 1) {
+    const others = pool.filter((id) => id !== correctSurahId);
+    wrongSurahId = others[randomInt(0, others.length - 1)];
+  } else {
+    wrongSurahId = randomInt(1, 114);
+    while (wrongSurahId === correctSurahId) {
+      wrongSurahId = randomInt(1, 114);
+    }
   }
 
   const [correctDetail, wrongDetail] = await Promise.all([
@@ -163,11 +242,12 @@ export async function fetchArQuestion(difficulty: GameDifficulty): Promise<ArQue
 
   return {
     teksArab: ayat.teksArab,
-    nomorAyat: ayat.nomorAyat,
-    leftSurah: isCorrectLeft ? correctDetail.namaLatin : wrongDetail.namaLatin,
-    rightSurah: isCorrectLeft ? wrongDetail.namaLatin : correctDetail.namaLatin,
+    subText: 'Tebak Surat Apa Ini?',
+    leftText: isCorrectLeft ? correctDetail.namaLatin : wrongDetail.namaLatin,
+    rightText: isCorrectLeft ? wrongDetail.namaLatin : correctDetail.namaLatin,
+    isRtlChoices: false,
     correctSide: isCorrectLeft ? 'left' : 'right',
-    correctSurah: correctDetail.namaLatin,
+    correctLabel: correctDetail.namaLatin,
   };
 }
 

@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { quranApi } from '@/services/api';
+import { JUZ_MAPPING, getSurahNumbersInJuz } from '@/data/juz-mapping';
 import { GAME_LEVEL_MAP } from '@/lib/game';
 import type { GameDifficulty, GameMode, GameQuestion, GameState, Ayat } from '@/types';
 
@@ -28,11 +29,27 @@ interface SurahData {
   ayat: Ayat[];
 }
 
-async function fetchRandomSurahs(count: number, difficulty: GameDifficulty): Promise<SurahData[]> {
-  const { start, end } = GAME_LEVEL_MAP[difficulty].surahRange;
-  const ids = new Set<number>();
-  while (ids.size < count) {
-    ids.add(randomInt(start, end));
+async function fetchRandomSurahs(
+  count: number,
+  difficulty: GameDifficulty,
+  selectedJuz?: number | null,
+  minRequiredForDistractors = 1
+): Promise<SurahData[]> {
+  let pool: number[];
+  if (selectedJuz) {
+    const juzInfo = JUZ_MAPPING.find((j) => j.juz === selectedJuz);
+    pool = juzInfo ? getSurahNumbersInJuz(juzInfo) : [];
+  } else {
+    const { start, end } = GAME_LEVEL_MAP[difficulty].surahRange;
+    pool = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  }
+
+  const chosen = pickRandom(pool, Math.min(count, pool.length));
+  const ids = new Set<number>(chosen);
+
+  // Guard: if a specific Juz only has 1-3 surahs, pad distractors from 1..114
+  while (ids.size < minRequiredForDistractors) {
+    ids.add(randomInt(1, 114));
   }
 
   const results = await Promise.all(
@@ -50,12 +67,19 @@ async function fetchRandomSurahs(count: number, difficulty: GameDifficulty): Pro
 }
 
 // Generate questions for "Tebak Surah" mode
-async function generateTebakSurah(difficulty: GameDifficulty): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(8, difficulty);
+async function generateTebakSurah(difficulty: GameDifficulty, selectedJuz?: number | null): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(8, difficulty, selectedJuz, 4);
   const questions: GameQuestion[] = [];
+  const primaryPool = selectedJuz
+    ? surahs.filter((s) => {
+        const info = JUZ_MAPPING.find((j) => j.juz === selectedJuz);
+        return info ? getSurahNumbersInJuz(info).includes(s.nomor) : true;
+      })
+    : surahs;
+  const sourceSurahs = primaryPool.length > 0 ? primaryPool : surahs;
 
   for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
-    const correct = surahs[i % surahs.length];
+    const correct = sourceSurahs[i % sourceSurahs.length];
     const ayat = correct.ayat[randomInt(0, correct.ayat.length - 1)];
 
     // Pick 3 wrong answers
@@ -84,8 +108,8 @@ async function generateTebakSurah(difficulty: GameDifficulty): Promise<GameQuest
 }
 
 // Generate questions for "Sambung Ayat" mode
-async function generateSambungAyat(difficulty: GameDifficulty): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(6, difficulty);
+async function generateSambungAyat(difficulty: GameDifficulty, selectedJuz?: number | null): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(6, difficulty, selectedJuz, 1);
   const questions: GameQuestion[] = [];
 
   for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
@@ -127,8 +151,8 @@ async function generateSambungAyat(difficulty: GameDifficulty): Promise<GameQues
 }
 
 // Generate questions for "Tebak Arti" mode
-async function generateTebakArti(difficulty: GameDifficulty): Promise<GameQuestion[]> {
-  const surahs = await fetchRandomSurahs(6, difficulty);
+async function generateTebakArti(difficulty: GameDifficulty, selectedJuz?: number | null): Promise<GameQuestion[]> {
+  const surahs = await fetchRandomSurahs(6, difficulty, selectedJuz, 1);
   const questions: GameQuestion[] = [];
 
   const allAyat = surahs.flatMap(s =>
@@ -184,20 +208,20 @@ export function useGameEngine() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const startGame = useCallback(async (mode: GameMode, difficulty: GameDifficulty) => {
+  const startGame = useCallback(async (mode: GameMode, difficulty: GameDifficulty, selectedJuz?: number | null) => {
     setLoading(true);
     setError(null);
     try {
       let questions: GameQuestion[];
       switch (mode) {
         case 'tebak-surah':
-          questions = await generateTebakSurah(difficulty);
+          questions = await generateTebakSurah(difficulty, selectedJuz);
           break;
         case 'sambung-ayat':
-          questions = await generateSambungAyat(difficulty);
+          questions = await generateSambungAyat(difficulty, selectedJuz);
           break;
         case 'tebak-arti':
-          questions = await generateTebakArti(difficulty);
+          questions = await generateTebakArti(difficulty, selectedJuz);
           break;
       }
 

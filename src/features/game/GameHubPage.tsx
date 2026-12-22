@@ -13,6 +13,7 @@ const GAMES = [
     color: 'from-amber-400 to-orange-500',
     darkColor: 'dark:from-amber-600 dark:to-orange-700',
     icon: BookOpen,
+    supportsAr: true,
   },
   {
     mode: 'sambung-ayat' as const,
@@ -22,6 +23,7 @@ const GAMES = [
     color: 'from-pink-400 to-rose-500',
     darkColor: 'dark:from-pink-600 dark:to-rose-700',
     icon: ArrowRight,
+    supportsAr: true,
   },
   {
     mode: 'tebak-arti' as const,
@@ -31,6 +33,7 @@ const GAMES = [
     color: 'from-violet-400 to-purple-500',
     darkColor: 'dark:from-violet-600 dark:to-purple-700',
     icon: Languages,
+    supportsAr: false,
   },
 ];
 
@@ -47,12 +50,16 @@ const item = {
 export function GameHubPage() {
   const navigate = useNavigate();
 
-  const getHighScore = (mode: (typeof GAMES)[number]['mode']): number => {
-    return getBestGameHighScore(mode);
+  const getHighScore = (game: (typeof GAMES)[number]): number => {
+    const classicBest = getBestGameHighScore(game.mode);
+    const arBest =
+      game.supportsAr && (game.mode === 'tebak-surah' || game.mode === 'sambung-ayat')
+        ? getBestArHighScore(game.mode)
+        : 0;
+    return Math.max(classicBest, arBest);
   };
 
-  const arHighScore = getBestArHighScore();
-  const topHighScore = Math.max(...GAMES.map(g => getHighScore(g.mode)), arHighScore, 0);
+  const topHighScore = Math.max(...GAMES.map((g) => getHighScore(g)), 0);
 
   return (
     <div className="pb-safe">
@@ -95,7 +102,7 @@ export function GameHubPage() {
           </div>
           <div className="flex-1 bg-white/15 backdrop-blur-sm rounded-2xl p-3 text-center">
             <Star className="w-5 h-5 text-yellow-200 mx-auto mb-1" />
-            <p className="text-[10px] text-white/70">3 Level • 4 Mode</p>
+            <p className="text-[10px] text-white/70">3 Mode • Biasa &amp; AR</p>
             <p className="text-lg font-bold text-white">30 Juz</p>
           </div>
         </motion.div>
@@ -109,7 +116,7 @@ export function GameHubPage() {
         className="px-5 mt-6 space-y-4 mb-6"
       >
         {GAMES.map((game) => {
-          const highScore = getHighScore(game.mode);
+          const highScore = getHighScore(game);
           const Icon = game.icon;
           return (
             <motion.button
@@ -128,9 +135,19 @@ export function GameHubPage() {
                     {game.emoji}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-bold text-white">{game.title}</h3>
                       <Icon className="w-4 h-4 text-white/60" />
+                      {game.supportsAr ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide bg-white/25 text-white px-2 py-0.5 rounded-full">
+                          <Camera className="w-3 h-3" />
+                          Biasa / AR
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold uppercase tracking-wide bg-black/15 text-white/90 px-2 py-0.5 rounded-full">
+                          Biasa
+                        </span>
+                      )}
                     </div>
                     <p className="text-white/80 text-sm mt-0.5">{game.description}</p>
 
@@ -149,43 +166,6 @@ export function GameHubPage() {
             </motion.button>
           );
         })}
-
-        {/* AR Game Card */}
-        <motion.button
-          variants={item}
-          whileTap={{ scale: 0.97 }}
-          onClick={() => navigate({ to: '/game/ar' })}
-          className="w-full text-left"
-        >
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-cyan-500 to-emerald-600 dark:from-cyan-700 dark:to-emerald-800 p-5 shadow-lg">
-            <div className="absolute top-2 right-3 text-5xl opacity-20">📸</div>
-
-            <div className="flex items-start gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-3xl shrink-0">
-                <Camera className="w-7 h-7 text-white" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-lg font-bold text-white">AR Tebak Surah</h3>
-                  <span className="text-[10px] font-bold uppercase tracking-wide bg-white/25 text-white px-2 py-0.5 rounded-full">
-                    Kamera AR
-                  </span>
-                </div>
-                <p className="text-white/85 text-sm mt-0.5">Gerakkan tangan di kamera untuk memilih jawaban!</p>
-
-                {arHighScore > 0 && (
-                  <div className="mt-2 inline-flex items-center gap-1.5 bg-white/20 rounded-full px-3 py-1">
-                    <Trophy className="w-3 h-3 text-yellow-200" />
-                    <span className="text-xs font-semibold text-white">{arHighScore} pts</span>
-                  </div>
-                )}
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0 self-center">
-                <ArrowRight className="w-5 h-5 text-white" />
-              </div>
-            </div>
-          </div>
-        </motion.button>
 
         {/* Info card */}
         <motion.div

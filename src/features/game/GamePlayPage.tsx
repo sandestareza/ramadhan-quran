@@ -1,9 +1,11 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, CheckCircle2, XCircle, Star, Trophy, RotateCcw, Home, Zap, Volume2, VolumeX, ArrowRight, Layers } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, Star, Trophy, RotateCcw, Home, Zap, Volume2, VolumeX, ArrowRight, Layers, Camera, Smartphone } from 'lucide-react';
 import { useGameEngine } from '@/hooks/useGameEngine';
 import { GAME_LEVELS, GAME_LEVEL_MAP, getGameHighScore, saveGameHighScore } from '@/lib/game';
+import { getArHighScore, type ArGameMode } from '@/lib/ar-game';
+import { JUZ_MAPPING } from '@/data/juz-mapping';
 import type { GameDifficulty, GameMode } from '@/types';
 
 const MODE_CONFIG: Record<GameMode, { title: string; emoji: string; color: string }> = {
@@ -66,19 +68,45 @@ export function GamePlayPage() {
   const navigate = useNavigate();
   const { mode } = useParams({ from: '/game/$mode' });
   const gameMode = (mode in MODE_CONFIG ? mode : 'tebak-surah') as GameMode;
+  const supportsAr = gameMode === 'tebak-surah' || gameMode === 'sambung-ayat';
   const { state, loading, error, startGame, submitAnswer, nextQuestion, resetGame } = useGameEngine();
   const [selectedLevel, setSelectedLevel] = useState<GameDifficulty | null>(null);
+  const [selectedJuz, setSelectedJuz] = useState<number | null>(null);
+  const [juzPickerValue, setJuzPickerValue] = useState<number>(30);
+  const [playStyle, setPlayStyle] = useState<'biasa' | 'ar'>('biasa');
 
   const config = MODE_CONFIG[gameMode];
 
   const handleSelectLevel = useCallback((level: GameDifficulty) => {
+    if (supportsAr && playStyle === 'ar') {
+      navigate({
+        to: '/game/ar',
+        search: { mode: gameMode as ArGameMode, level, juz: undefined },
+      });
+      return;
+    }
+    setSelectedJuz(null);
     setSelectedLevel(level);
-    startGame(gameMode, level);
-  }, [gameMode, startGame]);
+    startGame(gameMode, level, null);
+  }, [gameMode, navigate, playStyle, startGame, supportsAr]);
+
+  const handleStartJuz = useCallback((juz: number) => {
+    if (supportsAr && playStyle === 'ar') {
+      navigate({
+        to: '/game/ar',
+        search: { mode: gameMode as ArGameMode, level: undefined, juz },
+      });
+      return;
+    }
+    setSelectedJuz(juz);
+    setSelectedLevel('sulit');
+    startGame(gameMode, 'sulit', juz);
+  }, [gameMode, navigate, playStyle, startGame, supportsAr]);
 
   const handleChangeLevel = useCallback(() => {
     resetGame();
     setSelectedLevel(null);
+    setSelectedJuz(null);
   }, [resetGame]);
 
   // Audio management
@@ -124,10 +152,10 @@ export function GamePlayPage() {
 
   // Save high score when game finishes
   useEffect(() => {
-    if (state.status === 'finished') {
+    if (state.status === 'finished' && !selectedJuz) {
       saveGameHighScore(state.mode, state.difficulty, state.score);
     }
-  }, [state.status, state.score, state.mode, state.difficulty]);
+  }, [state.status, state.score, state.mode, state.difficulty, selectedJuz]);
 
   // Level selector screen
   if (!selectedLevel) {
@@ -147,20 +175,115 @@ export function GamePlayPage() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <p className="text-white/80 text-xs font-semibold uppercase tracking-wider mb-1">Pilih Level</p>
+            <p className="text-white/80 text-xs font-semibold uppercase tracking-wider mb-1">Pilih Mode &amp; Level</p>
             <h1 className="text-2xl font-bold text-white flex items-center gap-2">
               <span>{config.emoji}</span>
               <span>{config.title}</span>
             </h1>
             <p className="text-white/85 text-sm mt-1">
-              Tentukan cakupan surah yang ingin diujikan.
+              {supportsAr && playStyle === 'ar'
+                ? 'Mode AR aktif: pakai kamera depan & lambaikan tangan!'
+                : 'Tentukan cakupan surah atau pilih Juz spesifik.'}
             </p>
           </motion.div>
         </div>
 
-        <div className="px-5 mt-6 space-y-4 pb-8">
+        <div className="px-5 -mt-5 space-y-5 pb-24 relative z-10">
+          {/* Rich Card Picker: Mode Biasa vs Mode AR */}
+          {supportsAr && (
+            <div className="bg-white dark:bg-gray-900 rounded-3xl p-2 shadow-lg border border-gray-100 dark:border-gray-800 grid grid-cols-2 gap-2">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setPlayStyle('biasa')}
+                className={`relative rounded-2xl p-3.5 text-left transition-all border-2 ${
+                  playStyle === 'biasa'
+                    ? 'bg-primary-50 dark:bg-primary-950/40 border-primary-500 shadow-sm'
+                    : 'bg-gray-50/70 dark:bg-gray-800/40 border-transparent hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                      playStyle === 'biasa'
+                        ? 'bg-primary-600 text-white shadow-sm'
+                        : 'bg-gray-200/80 dark:bg-gray-700 text-gray-500 dark:text-gray-300'
+                    }`}
+                  >
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  {playStyle === 'biasa' && (
+                    <CheckCircle2 className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                  )}
+                </div>
+                <p
+                  className={`text-sm font-bold leading-tight ${
+                    playStyle === 'biasa'
+                      ? 'text-primary-900 dark:text-primary-100'
+                      : 'text-gray-700 dark:text-gray-300'
+                  }`}
+                >
+                  Mode Biasa
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
+                  Sentuh pilihan &amp; audio ayat
+                </p>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setPlayStyle('ar')}
+                className={`relative rounded-2xl p-3.5 text-left transition-all border-2 ${
+                  playStyle === 'ar'
+                    ? 'bg-gradient-to-br from-cyan-50 to-emerald-50 dark:from-cyan-950/50 dark:to-emerald-950/40 border-cyan-500 shadow-sm'
+                    : 'bg-gray-50/70 dark:bg-gray-800/40 border-transparent hover:bg-gray-100 dark:hover:bg-gray-800'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                      playStyle === 'ar'
+                        ? 'bg-gradient-to-br from-cyan-500 to-emerald-600 text-white shadow-sm'
+                        : 'bg-gray-200/80 dark:bg-gray-700 text-gray-500 dark:text-gray-300'
+                    }`}
+                  >
+                    <Camera className="w-4 h-4" />
+                  </div>
+                  {playStyle === 'ar' && (
+                    <CheckCircle2 className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+                  )}
+                </div>
+                <p
+                  className={`text-sm font-bold leading-tight ${
+                    playStyle === 'ar'
+                      ? 'text-cyan-900 dark:text-cyan-100'
+                      : 'text-gray-700 dark:text-gray-300'
+                  }`}
+                >
+                  Mode AR
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
+                  Kamera &amp; gerakan tangan
+                </p>
+              </motion.button>
+            </div>
+          )}
+
+          {/* Section label: Level */}
+          <div className="flex items-center gap-3 px-1 pt-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+              Pilih Level Cepat
+            </span>
+            <div className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+          </div>
+
+          <div className="space-y-3">
           {GAME_LEVELS.map((level, idx) => {
-            const highScore = getGameHighScore(gameMode, level.id);
+            const highScore =
+              supportsAr && playStyle === 'ar'
+                ? getArHighScore(gameMode as ArGameMode, { type: 'level', difficulty: level.id })
+                : getGameHighScore(gameMode, level.id);
             const surahCount = level.surahRange.end - level.surahRange.start + 1;
             return (
               <motion.button
@@ -208,6 +331,96 @@ export function GamePlayPage() {
               </motion.button>
             );
           })}
+          </div>
+
+          {/* Section label: Juz Spesifik */}
+          <div className="flex items-center gap-3 px-1 pt-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+              Atau Fokus 1 Juz
+            </span>
+            <div className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+          </div>
+
+          {/* Pilih Juz Spesifik - Polished Grid Picker */}
+          {(() => {
+            const activeJuzInfo = JUZ_MAPPING.find((j) => j.juz === juzPickerValue) ?? JUZ_MAPPING[29];
+            const isAr = supportsAr && playStyle === 'ar';
+            return (
+              <div className="bg-white dark:bg-gray-900 rounded-3xl p-5 border border-gray-100 dark:border-gray-800 shadow-lg space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-md shrink-0 ${
+                        isAr
+                          ? 'bg-gradient-to-br from-cyan-500 to-emerald-600'
+                          : `bg-gradient-to-br ${config.color}`
+                      }`}
+                    >
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-gray-900 dark:text-gray-100 text-sm">
+                        Pilih Juz Spesifik
+                      </h3>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                        Juz {activeJuzInfo.juz} • Surah {activeJuzInfo.start.surah}–{activeJuzInfo.end.surah}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full shrink-0 ${
+                      isAr
+                        ? 'bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300'
+                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    {isAr ? 'Kamera AR' : '1–30'}
+                  </span>
+                </div>
+
+                {/* 5x6 Compact Juz Chip Grid */}
+                <div className="grid grid-cols-6 gap-1.5">
+                  {JUZ_MAPPING.map((j) => {
+                    const selected = j.juz === juzPickerValue;
+                    return (
+                      <motion.button
+                        key={j.juz}
+                        type="button"
+                        whileTap={{ scale: 0.9 }}
+                        onClick={() => setJuzPickerValue(j.juz)}
+                        aria-label={`Pilih Juz ${j.juz}`}
+                        className={`h-10 rounded-xl text-xs font-bold transition-all ${
+                          selected
+                            ? isAr
+                              ? 'bg-gradient-to-br from-cyan-500 to-emerald-600 text-white shadow-md scale-[1.04]'
+                              : `bg-gradient-to-br ${config.color} text-white shadow-md scale-[1.04]`
+                            : 'bg-gray-50 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-100 dark:border-gray-700/60'
+                        }`}
+                      >
+                        {j.juz}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleStartJuz(juzPickerValue)}
+                  className={`w-full py-3.5 rounded-2xl text-white text-sm font-bold shadow-lg flex items-center justify-center gap-2 transition-all ${
+                    isAr
+                      ? 'bg-gradient-to-r from-cyan-500 to-emerald-600 shadow-cyan-500/25'
+                      : `bg-gradient-to-r ${config.color}`
+                  }`}
+                >
+                  {isAr ? <Camera className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                  <span>
+                    {isAr ? `Mulai AR Juz ${juzPickerValue}` : `Mulai Juz ${juzPickerValue}`}
+                  </span>
+                </motion.button>
+              </div>
+            );
+          })()}
         </div>
       </div>
     );
@@ -228,7 +441,7 @@ export function GamePlayPage() {
             Pilih Level
           </button>
           <button
-            onClick={() => startGame(gameMode, selectedLevel)}
+            onClick={() => startGame(gameMode, selectedLevel, selectedJuz)}
             className={`flex-1 py-3 rounded-2xl bg-gradient-to-r ${config.color} text-white font-semibold text-sm shadow-lg`}
           >
             Coba Lagi
@@ -252,7 +465,7 @@ export function GamePlayPage() {
         </motion.div>
         <p className="text-lg font-semibold text-gray-700 dark:text-gray-300">Menyiapkan soal...</p>
         <span className={`text-xs font-semibold px-3 py-1 rounded-full ${activeLevel.badgeClass}`}>
-          {activeLevel.emoji} {activeLevel.label} • {activeLevel.juzLabel}
+          {selectedJuz ? `Juz ${selectedJuz}` : `${activeLevel.emoji} ${activeLevel.label} • ${activeLevel.juzLabel}`}
         </span>
         <div className="flex gap-1.5">
           {[0, 1, 2].map(i => (
@@ -340,7 +553,7 @@ export function GamePlayPage() {
             </motion.button>
             <motion.button
               whileTap={{ scale: 0.95 }}
-              onClick={() => startGame(state.mode, state.difficulty)}
+              onClick={() => startGame(state.mode, state.difficulty, selectedJuz)}
               className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gradient-to-r ${config.color} text-white font-semibold text-sm shadow-lg`}
             >
               <RotateCcw className="w-4 h-4" />
